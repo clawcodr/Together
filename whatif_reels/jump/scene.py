@@ -1,912 +1,1079 @@
-"""Blender (bpy) scene builder + renderer for the 'twice as high' jump reel.
+"""Blender (bpy) shot direction + renderer for the 'twice as high' jump reel.
 
 python3 scene.py --beat 5 --out frames/            render every frame of beat 5
 python3 scene.py --beat 5 --still 0.5 --out x.png  render one frame (fraction of the beat)
+Each beat's `shot` names a set + camera move + gag (see SHOTS below).
 """
 import argparse, math, os, random, sys
-import bpy, bmesh
+import bpy
 from mathutils import Vector, Euler
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from beats import BEATS, FPS, R, height
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import lib
+from lib import (mat, srgb, box_mesh, empty, ico, cone, sun, world_gradient, dof, camera, rod, point, emit_mat, glass_mat,
+                 smooth, lerp, wob, shake, orbit, facing)
+from chars import Char, GUY, FRIEND, NEIGH, ASTRO, PILOT, DIVER1, DIVER2, hold_ball, basketball, pigeon, paraglider, balloon
+import sets
+from sets import RIM
+from beats import BEATS, FPS, R, height, hang_time
 
-# ---------------------------------------------------------------- helpers
-def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    s = bpy.context.scene
-    s.render.engine = "CYCLES"
-    s.cycles.device = "CPU"
-    s.cycles.use_denoising = True
-    s.cycles.max_bounces = 4
-    s.cycles.diffuse_bounces = 2
-    s.cycles.glossy_bounces = 1
-    s.cycles.transmission_bounces = 2
-    s.cycles.transparent_max_bounces = 8
-    s.cycles.use_adaptive_sampling = True
-    s.render.use_persistent_data = True
-    s.render.image_settings.file_format = "PNG"
-    try:
-        s.view_settings.view_transform = "AgX"
-        s.view_settings.look = "None"
-        s.view_settings.exposure = 0.1
-    except Exception:
-        pass
-    return s
+STREET = {"intro", "street_wide", "street_low", "rim", "window", "pigeon", "land", "reveal_city", "filming", "topdown",
+          "bird", "crater", "reveal_sky", "boom", "night", "epilogue"}
+SKY = {"paraglider", "skydivers", "plane", "balloon", "fire"}
+SPACE = {"reveal_space", "space", "iss", "snack", "bored", "selfie", "call", "sats", "moon_near"}
+HIGH = {"reveal_city", "topdown", "bird", "reveal_sky"}
+GUYPOS = (1.9, 2.6, .08)
 
-MATS = {}
-HAZE = None   # (rgb, start_m, end_m, max_fac) - atmospheric perspective baked into every material
 
-def add_haze(m):
-    if not HAZE:
-        return
-    col, start, end, mx = HAZE
-    nt = m.node_tree
-    out = nt.nodes.get("Material Output")
-    src = out.inputs["Surface"].links[0].from_socket
-    cd = nt.nodes.new("ShaderNodeCameraData")
-    mr = nt.nodes.new("ShaderNodeMapRange")
-    mr.inputs["From Min"].default_value = start
-    mr.inputs["From Max"].default_value = end
-    mr.inputs["To Max"].default_value = mx
-    nt.links.new(cd.outputs["View Distance"], mr.inputs["Value"])
-    em = nt.nodes.new("ShaderNodeEmission")
-    em.inputs["Color"].default_value = (*col, 1)
-    em.inputs["Strength"].default_value = 1.0
-    mix = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(mr.outputs["Result"], mix.inputs[0])
-    nt.links.new(src, mix.inputs[1])
-    nt.links.new(em.outputs[0], mix.inputs[2])
-    nt.links.new(mix.outputs[0], out.inputs["Surface"])
-
-def mat(name, color, rough=0.75, emit=0.0, alpha=1.0, metal=0.0):
-    if name in MATS:
-        return MATS[name]
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    p = m.node_tree.nodes.get("Principled BSDF")
-    p.inputs["Base Color"].default_value = (*color, 1)
-    p.inputs["Roughness"].default_value = rough
-    p.inputs["Metallic"].default_value = metal
-    if emit:
-        p.inputs["Emission Color"].default_value = (*color, 1)
-        p.inputs["Emission Strength"].default_value = emit
-    if alpha < 1:
-        p.inputs["Alpha"].default_value = alpha
-    add_haze(m)
-    MATS[name] = m
-    return m
-
-def srgb(h):
-    """hex -> linear rgb"""
-    h = h.lstrip("#")
-    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-    return tuple(((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c)
-
-def box_mesh(name, boxes, material, parent=None, loc=(0, 0, 0), bevel=0.0):
-    """boxes: list of (cx,cy,cz,sx,sy,sz) -> one flat-shaded mesh object."""
-    verts, faces = [], []
-    for (cx, cy, cz, sx, sy, sz) in boxes:
-        b = len(verts)
-        for dz in (-.5, .5):
-            for dy in (-.5, .5):
-                for dx in (-.5, .5):
-                    verts.append((cx + dx * sx, cy + dy * sy, cz + dz * sz))
-        faces += [(b, b+2, b+3, b+1), (b+4, b+5, b+7, b+6), (b, b+1, b+5, b+4),
-                  (b+2, b+6, b+7, b+3), (b, b+4, b+6, b+2), (b+1, b+3, b+7, b+5)]
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(verts, [], faces)
-    me.materials.append(material)
-    ob = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(ob)
-    ob.location = loc
-    if parent:
-        ob.parent = parent
-    if bevel:
-        bv = ob.modifiers.new("bevel", "BEVEL")
-        bv.width = bevel
-        bv.segments = 2
-        bv.limit_method = "ANGLE"
-    return ob
-
-def empty(name, loc=(0, 0, 0), parent=None):
-    e = bpy.data.objects.new(name, None)
-    bpy.context.scene.collection.objects.link(e)
-    e.location = loc
-    if parent:
-        e.parent = parent
-    return e
-
-def ico(name, radius, material, subdiv=2, loc=(0, 0, 0)):
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=radius)
-    bm.to_mesh(me); bm.free()
-    me.materials.append(material)
-    ob = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(ob)
-    ob.location = loc
-    return ob
-
-def cone(name, r1, r2, depth, material, segs=12):
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=False, segments=segs, radius1=r1, radius2=r2, depth=depth)
-    bm.to_mesh(me); bm.free()
-    me.materials.append(material)
-    ob = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(ob)
-    return ob
-
-def sun(direction_from, strength=4.0, color=(1, .95, .86), angle=3.0):
-    ld = bpy.data.lights.new("sun", "SUN")
-    ld.energy = strength
-    ld.color = color
-    ld.angle = math.radians(angle)
-    ob = bpy.data.objects.new("sun", ld)
-    bpy.context.scene.collection.objects.link(ob)
-    travel = -Vector(direction_from).normalized()
-    ob.rotation_euler = travel.to_track_quat("-Z", "Y").to_euler()
-    return ob
-
-def world_gradient(horizon, zenith, strength=1.0, stars=False):
-    w = bpy.data.worlds.new("world")
-    bpy.context.scene.world = w
-    w.use_nodes = True
-    nt = w.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputWorld")
-    bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = strength
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
-    nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
-    ramp.color_ramp.elements[0].position = 0.0
-    ramp.color_ramp.elements[0].color = (*horizon, 1)
-    ramp.color_ramp.elements[1].position = 0.55
-    ramp.color_ramp.elements[1].color = (*zenith, 1)
-    col = ramp.outputs["Color"]
-    if stars:
-        vor = nt.nodes.new("ShaderNodeTexVoronoi")
-        vor.inputs["Scale"].default_value = 220
-        nt.links.new(tc.outputs["Generated"], vor.inputs["Vector"])
-        mr = nt.nodes.new("ShaderNodeMapRange")
-        mr.inputs["From Min"].default_value = 0.035
-        mr.inputs["From Max"].default_value = 0.0
-        mr.inputs["To Min"].default_value = 0.0
-        mr.inputs["To Max"].default_value = 3.0
-        mr.clamp = True
-        nt.links.new(vor.outputs["Distance"], mr.inputs["Value"])
-        add = nt.nodes.new("ShaderNodeMix")
-        add.data_type = "RGBA"
-        add.blend_type = "ADD"
-        add.inputs["Factor"].default_value = 1.0
-        nt.links.new(col, add.inputs[6])
-        nt.links.new(mr.outputs["Result"], add.inputs[7])
-        col = add.outputs[2]
-    nt.links.new(col, bg.inputs["Color"])
-    nt.links.new(bg.outputs[0], out.inputs[0])
-    return w
-
-def dof(cam, target, fstop):
-    cam.data.dof.use_dof = True
-    cam.data.dof.focus_object = target
-    cam.data.dof.aperture_fstop = fstop
-
-def camera(lens=28):
-    cd = bpy.data.cameras.new("cam")
-    cd.lens = lens
-    cd.clip_start = 0.05
-    cd.clip_end = 2e6
-    cam = bpy.data.objects.new("cam", cd)
-    bpy.context.scene.collection.objects.link(cam)
-    bpy.context.scene.camera = cam
-    tgt = empty("cam_target")
-    c = cam.constraints.new("TRACK_TO")
-    c.target = tgt
-    c.track_axis = "TRACK_NEGATIVE_Z"
-    c.up_axis = "UP_Y"
-    return cam, tgt
-
-# ---------------------------------------------------------------- characters
-GUY = dict(skin=srgb("#e8b58c"), shirt=srgb("#f2b705"), pants=srgb("#3d5a8a"), hair=srgb("#2a1a10"),
-           shoes=srgb("#f4f4f4"), accent=srgb("#f4f4f4"))
-FRIEND = dict(skin=srgb("#6b4128"), shirt=srgb("#1f9d6b"), pants=srgb("#3a3a3a"), hair=srgb("#111111"),
-              shoes=srgb("#d64545"), accent=srgb("#ffffff"))
-
-class Char:
-    def __init__(self, tag, c, loc=(0, 0, 0), rotz=0.0):
-        M = lambda k, col, **kw: mat(f"{tag}_{k}", col, **kw)
-        dark = lambda col, f=.72: tuple(x * f for x in col)
-        BV = .018
-        self.root = empty(f"{tag}_root", loc)
-        self.root.rotation_euler = (0, 0, rotz)
-        self.body = empty(f"{tag}_body", (0, 0, 0), self.root)
-        shirt, shirt_d = M("shirt", c["shirt"]), M("shirt_d", dark(c["shirt"]))
-        skin, skin_d = M("skin", c["skin"]), M("skin_d", dark(c["skin"], .85))
-        hair = M("hair", c["hair"], rough=.6)
-        box_mesh(f"{tag}_torso", [(0, 0, 1.22, .58, .34, .68)], shirt, self.body, bevel=BV)
-        box_mesh(f"{tag}_pouch", [(0, -.175, 1.04, .36, .03, .2), (0, 0, .9, .6, .36, .08)], shirt_d, self.body, bevel=.008)
-        box_mesh(f"{tag}_hood", [(0, .06, 1.585, .54, .34, .1), (0, .19, 1.45, .44, .06, .26)], shirt_d, self.body, bevel=BV)
-        box_mesh(f"{tag}_strings", [(.085, -.18, 1.38, .03, .015, .22), (-.085, -.18, 1.38, .03, .015, .22)],
-                 M("acc", c["accent"]), self.body)
-        box_mesh(f"{tag}_aglets", [(.085, -.18, 1.25, .04, .02, .05), (-.085, -.18, 1.25, .04, .02, .05)],
-                 mat("aglet", srgb("#9aa0a6"), .3, metal=.6), self.body)
-        self.neck = empty(f"{tag}_neck", (0, 0, 1.58), self.body)
-        box_mesh(f"{tag}_neckb", [(0, 0, .02, .2, .2, .12)], skin_d, self.neck)
-        box_mesh(f"{tag}_head", [(0, 0, .3, .52, .48, .52)], skin, self.neck, bevel=.025)
-        box_mesh(f"{tag}_ears", [(.285, .02, .29, .06, .12, .15), (-.285, .02, .29, .06, .12, .15)], skin_d, self.neck, bevel=.01)
-        box_mesh(f"{tag}_hair", [(0, .03, .6, .56, .54, .14), (0, .17, .42, .56, .24, .38), (-.08, -.235, .52, .42, .08, .12),
-                                 (.25, -.05, .43, .08, .3, .2), (-.25, -.05, .43, .08, .3, .2)], hair, self.neck, bevel=.015)
-        box_mesh(f"{tag}_eyes", [(.11, -.243, .31, .12, .02, .12), (-.11, -.243, .31, .12, .02, .12)],
-                 mat("eye_white", (.92, .92, .9), .3), self.neck)
-        self.pupils = box_mesh(f"{tag}_pupils", [(.115, -.252, .3, .075, .02, .09), (-.105, -.252, .3, .075, .02, .09)],
-                               mat("pupil", (.008, .008, .01), .2), self.neck)
-        box_mesh(f"{tag}_glint", [(.132, -.262, .325, .025, .01, .03), (-.088, -.262, .325, .025, .01, .03)],
-                 mat("glint", (1, 1, 1), .2, emit=1.5), self.neck)
-        box_mesh(f"{tag}_brows", [(.11, -.25, .42, .15, .03, .045), (-.11, -.25, .42, .15, .03, .045)], hair, self.neck)
-        box_mesh(f"{tag}_nose", [(0, -.275, .23, .09, .08, .13)], skin_d, self.neck, bevel=.01)
-        self.mouth = box_mesh(f"{tag}_mouth", [(0, 0, 0, .16, .02, .045)], mat("mouth", srgb("#4a1414"), .5), self.neck,
-                              loc=(0, -.243, .12))
-        self.arms = []
-        for side in (1, -1):
-            sh = empty(f"{tag}_sh{side}", (side * .38, 0, 1.5), self.body)
-            box_mesh(f"{tag}_arm{side}", [(0, 0, -.28, .18, .2, .6)], shirt, sh, bevel=BV)
-            box_mesh(f"{tag}_cuff{side}", [(0, 0, -.6, .19, .21, .08)], shirt_d, sh, bevel=.01)
-            box_mesh(f"{tag}_hand{side}", [(0, 0, -.71, .15, .17, .15)], skin, sh, bevel=.015)
-            self.arms.append(sh)
-        self.legs = []
-        for side in (1, -1):
-            hp = empty(f"{tag}_hip{side}", (side * .145, 0, .9), self.body)
-            box_mesh(f"{tag}_leg{side}", [(0, 0, -.41, .25, .27, .82)], M("pants", c["pants"]), hp, bevel=BV)
-            box_mesh(f"{tag}_shoe{side}", [(0, -.05, -.85, .27, .38, .13)], M("shoes", c["shoes"]), hp, bevel=.02)
-            box_mesh(f"{tag}_sole{side}", [(0, -.05, -.915, .28, .39, .03)], mat("sole", srgb("#8a8f96")), hp)
-            self.legs.append(hp)
-        self.prop = None
-
-    def pose(self, arm_side=0.15, arm_fwd=0.0, legs=(0.0, 0.0), squash=1.0, lean=0.0, mouth=1.0, head_tilt=0.0,
-             arm_fwd_l=None):
-        r, l = self.arms
-        r.rotation_euler = (-arm_fwd, -arm_side, 0)
-        l.rotation_euler = (-(arm_fwd if arm_fwd_l is None else arm_fwd_l), arm_side, 0)
-        self.legs[0].rotation_euler = (legs[0], 0, 0)
-        self.legs[1].rotation_euler = (legs[1], 0, 0)
-        self.body.scale = (1 / math.sqrt(squash), 1 / math.sqrt(squash), squash)
-        self.body.rotation_euler = (lean, 0, 0)
-        self.mouth.scale = (1 + .3 * (mouth - 1), 1, mouth)
-        self.neck.rotation_euler = (head_tilt, 0, 0)
-
-# ---------------------------------------------------------------- environments
-PEDS = [dict(skin=srgb(s), shirt=srgb(sh), pants=srgb(p), hair=srgb(h), shoes=srgb("#eeeeee"), accent=srgb("#ffffff"))
-        for s, sh, p, h in [("#f1c6a8", "#3b6fd1", "#2b2b2b", "#5a3a1a"), ("#8d5a3b", "#c2410c", "#d6d3cc", "#111111"),
-                            ("#e0ac85", "#7c3aed", "#374151", "#1a1a1a"), ("#5c3a24", "#e5e7eb", "#1e3a8a", "#0a0a0a"),
-                            ("#f3d2b8", "#16a34a", "#6b7280", "#a16207")]]
-
-def street_row(rng, y_face, side, x0=-90, x1=260, prefix="r"):
-    """A row of buildings whose facade sits at y=y_face, facing toward the street (side=+1: faces -Y)."""
-    facades = ["#efe2c6", "#c0573f", "#86bdb1", "#e3ddd3", "#d3995f", "#9aa6c2", "#f4f1ea", "#b8664a"]
-    awn = ["#d64545", "#1f7a5c", "#2b59c3", "#e0a21b", "#7c3aed"]
-    win, shop, awnings, trims = [], [], [], []
-    x, idx, spots = x0, 0, []
-    while x < x1:
-        w = rng.uniform(9, 15); hgt = rng.choice([10, 13, 16, 19, 24, 30, 38])
-        col = mat(f"{prefix}fac{idx % len(facades)}", srgb(facades[idx % len(facades)]))
-        depth = 14
-        cy = y_face + side * depth / 2
-        box_mesh(f"{prefix}b{idx}", [(x + w / 2, cy, hgt / 2, w - .25, depth, hgt)], col)
-        trims.append((x + w / 2, cy, hgt + .3, w, depth + .5, .6))
-        fy = y_face - side * .06
-        # ground-floor shopfront + awning
-        shop.append((x + w / 2, fy, 1.7, w - 1.6, .12, 2.6))
-        awnings.append(((x + w / 2, y_face - side * .9, 3.4, w - 1.2, 1.8, .18), awn[idx % len(awn)]))
-        for fz in range(1, int(hgt / 3.3)):
-            for wx in range(int((w - 1) / 2.4)):
-                cx = x + 1.5 + wx * 2.4
-                win.append((cx, fy, fz * 3.3 + 1.3, 1.2, .14, 1.7))
-                if fz == 1: spots.append((cx, fy, fz * 3.3 + 1.3))
-        x += w; idx += 1
-    box_mesh(f"{prefix}win", win, mat("glass", srgb("#35577d"), .08, metal=.3))
-    box_mesh(f"{prefix}shop", shop, mat("shopglass", srgb("#ffd9a0"), .2, emit=1.2))
-    box_mesh(f"{prefix}trim", trims, mat("trim", srgb("#5d6066")))
-    for k, (bx, colr) in enumerate(awnings):
-        box_mesh(f"{prefix}awn{k}", [bx], mat(f"awn{colr}", srgb(colr), .6), bevel=.03)
-    return spots
-
-def build_street(rng):
-    world_gradient(srgb("#f3efe6"), srgb("#6aa4e6"), 1.25)
-    sun((-0.35, -0.75, 0.55), 5.5, (1, .9, .78), 2.0)
-    asphalt, side, line = mat("asphalt", srgb("#34363d"), .9), mat("sidewalk", srgb("#c9c4ba")), mat("line", srgb("#f0d35a"))
-    box_mesh("ground", [(80, 0, -.05, 600, 400, .1)], mat("asphalt2", srgb("#3b3d45")))
-    box_mesh("road", [(80, -5.5, -.02, 600, 9, .1)], asphalt)
-    box_mesh("roadlines", [(x, -5.5, .035, 2.4, .16, .02) for x in range(-100, 300, 6)], line)
-    box_mesh("walk", [(80, 2.0, 0, 600, 7, .16), (80, -12.6, 0, 600, 5.2, .16)], side)
-    box_mesh("curb", [(80, -1.45, .02, 600, .25, .22), (80, -10.0, .02, 600, .25, .22)], mat("curb", srgb("#9c978e")))
-    # hoop facing the camera (camera looks down +X)
-    box_mesh("pole", [(4.2, 2.6, 1.7, .16, .16, 3.6)], mat("pole", srgb("#2e2e33"), .4, metal=.6), bevel=.02)
-    box_mesh("support", [(3.7, 2.6, 3.4, 1.0, .1, .1)], mat("pole", (0, 0, 0)))
-    box_mesh("board", [(3.25, 2.6, 3.55, .06, 1.8, 1.1)], mat("board", srgb("#f7f7f7"), .3), bevel=.02)
-    box_mesh("boardline", [(3.21, 2.6, 3.35, .02, .6, .45)], mat("boardred", srgb("#d64545")))
-    rim = [(2.95 + .26 * math.cos(a), 2.6 + .26 * math.sin(a), 3.05, .1, .1, .04)
-           for a in [k / 12 * 2 * math.pi for k in range(12)]]
-    box_mesh("rim", rim, mat("rim", srgb("#ff6a1a"), .4))
-    spots = street_row(rng, 5.5, 1, prefix="n")
-    street_row(rng, -15.2, -1, prefix="s")
-    for tx in range(-40, 200, 14):
-        for ty in (-1.0, -10.4):
-            if ty == -1.0 and -34 < tx < 0: continue
-            box_mesh(f"trunk{tx}{ty}", [(tx, ty, 1.3, .3, .3, 2.6)], mat("trunk", srgb("#6b4a2b")))
-            box_mesh(f"leaf{tx}{ty}", [(tx, ty, 3.4, 2.6, 2.6, 2.0), (tx + .3, ty - .2, 4.5, 1.7, 1.7, 1.1),
-                                       (tx - .5, ty + .4, 3.0, 1.4, 1.4, 1.2)], mat("leaf", srgb("#5aa83f"), .8), bevel=.05)
-    carcols = ["#3a78d8", "#e5e7eb", "#d64545", "#111827", "#f2b705", "#6b7280"]
-    for k, cx in enumerate(range(-30, 220, 11)):
-        if rng.random() < .3: continue
-        cy = -2.6 if k % 2 else -8.8
-        cc = carcols[k % len(carcols)]
-        box_mesh(f"car{k}", [(cx, cy, .7, 4.3, 1.9, .8), (cx - .2, cy, 1.4, 2.5, 1.75, .7)], mat(f"car{cc}", srgb(cc), .25), bevel=.08)
-        box_mesh(f"carg{k}", [(cx - .2, cy, 1.42, 2.52, 1.77, .5)], mat("carglass", srgb("#1b2533"), .05))
-        box_mesh(f"carw{k}", [(cx - 1.4, cy + .95, .35, .7, .25, .7), (cx + 1.4, cy + .95, .35, .7, .25, .7),
-                              (cx - 1.4, cy - .95, .35, .7, .25, .7), (cx + 1.4, cy - .95, .35, .7, .25, .7)], mat("tire", srgb("#151515")))
-    for lx in range(-20, 200, 22):
-        box_mesh(f"lamp{lx}", [(lx, -1.1, 2.8, .14, .14, 5.6), (lx, -1.7, 5.6, .14, 1.2, .14), (lx, -2.3, 5.5, .45, .35, .14)],
-                 mat("pole", (0, 0, 0)))
-    # pedestrians down the sidewalk
-    for k, px in enumerate([14, 21, 29, 38, 52]):
-        p = Char(f"ped{k}", PEDS[k % len(PEDS)], (px, rng.uniform(1.0, 4.0), .08), rotz=rng.choice([1.57, -1.57, 3.0]))
-        p.pose(arm_side=.1, arm_fwd=rng.uniform(-.3, .3))
-    nw = [s for s in spots if 6 < s[0] < 11]
-    return nw[0] if nw else None
-
-def build_city(rng, extent=700, near_clear=60):
-    """Big low-poly city around origin (for overhead shots)."""
-    cols = ["#e7d3b0", "#b5523b", "#7fb3a8", "#d9d4cc", "#c98f5c", "#8e9ab5", "#f0efe9"]
-    per = {c: [] for c in cols}
-    roofs = []
-    step = 46
-    for gx in range(-extent, extent, step):
-        for gy in range(-extent, extent, step):
-            if abs(gx) < near_clear and -near_clear < gy < near_clear:
-                continue
-            d = math.hypot(gx, gy)
-            for sub in range(rng.choice([1, 2, 2, 3])):
-                w = rng.uniform(10, 20); dpt = rng.uniform(10, 20)
-                hgt = rng.uniform(8, 30) + (rng.random() < .07) * rng.uniform(40, 110) * max(0, 1 - d / extent)
-                cx = gx + rng.uniform(4, step - 16); cy = gy + rng.uniform(4, step - 16)
-                per[rng.choice(cols)].append((cx, cy, hgt / 2, w, dpt, hgt))
-                roofs.append((cx, cy, hgt + .3, w * .6, dpt * .6, .6))
-    for c, bx in per.items():
-        if bx:
-            box_mesh(f"city{c}", bx, mat(f"cityfac{c}", srgb(c)))
-    box_mesh("roofs", roofs, mat("roof", srgb("#5d6066")))
-    box_mesh("cityground", [(0, 0, -.06, extent * 2.2, extent * 2.2, .1)], mat("asphalt", srgb("#3b3d45")))
-
-def ground_far(size=6e5):
-    """Huge patchwork terrain with distance haze."""
-    m = bpy.data.materials.new("terrain")
-    m.use_nodes = True
-    nt = m.node_tree
-    p = nt.nodes.get("Principled BSDF")
-    p.inputs["Roughness"].default_value = 1.0
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    vor = nt.nodes.new("ShaderNodeTexVoronoi")
-    vor.inputs["Scale"].default_value = 1 / 900.0
-    nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.interpolation = "CONSTANT"
-    pal = ["#5c8a3c", "#8fae54", "#c9b37a", "#4f7a3a", "#a7a39a", "#6f9a52", "#b9a46a"]
-    els = ramp.color_ramp.elements
-    els[0].color = (*srgb(pal[0]), 1)
-    els[1].position = 1 / len(pal); els[1].color = (*srgb(pal[1]), 1)
-    for i in range(2, len(pal)):
-        e = els.new(i / len(pal)); e.color = (*srgb(pal[i]), 1)
-    sep = nt.nodes.new("ShaderNodeSeparateColor")
-    nt.links.new(vor.outputs["Color"], sep.inputs[0])
-    nt.links.new(sep.outputs[0], ramp.inputs["Fac"])
-    # haze by camera distance
-    cd = nt.nodes.new("ShaderNodeCameraData")
-    mr = nt.nodes.new("ShaderNodeMapRange")
-    mr.inputs["From Min"].default_value = 2000
-    mr.inputs["From Max"].default_value = 160000
-    mr.inputs["To Max"].default_value = 0.92
-    nt.links.new(cd.outputs["View Distance"], mr.inputs["Value"])
-    mix = nt.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    nt.links.new(mr.outputs["Result"], mix.inputs["Factor"])
-    nt.links.new(ramp.outputs["Color"], mix.inputs[6])
-    mix.inputs[7].default_value = (*srgb("#b8d4ee"), 1)
-    nt.links.new(mix.outputs[2], p.inputs["Base Color"])
-    box_mesh("terrain", [(0, 0, -1, size, size, 1)], m)
-
-def clouds(rng, n=140, spread=30000, z=(1800, 3200)):
-    cm = mat("cloud", (1, 1, 1), 1.0)
-    for i in range(n):
-        cx, cy = rng.uniform(-spread, spread), rng.uniform(-spread, spread)
-        cz = rng.uniform(*z)
-        s = rng.uniform(250, 700)
-        for k in range(rng.randint(3, 6)):
-            ob = ico(f"cl{i}_{k}", s * rng.uniform(.5, 1), cm, 1,
-                     (cx + rng.uniform(-1.2, 1.2) * s, cy + rng.uniform(-.8, .8) * s, cz + rng.uniform(-.2, .3) * s))
-            ob.scale = (1, 1, .55)
-
-def airliner(loc):
-    root = empty("plane", loc)
-    white, blue, glass = mat("pl_white", srgb("#f2f2f2"), .35), mat("pl_blue", srgb("#1f4e9e"), .35), mat("pl_glass", srgb("#111827"), .1)
-    box_mesh("fus", [(0, 0, 0, 38, 4, 4), (20, 0, -.2, 3, 3.2, 3.2), (-20, 0, .6, 4, 2.4, 2.4)], white, root)
-    box_mesh("wing", [(2, 0, -.8, 7, 34, .5), (-19, 0, .8, 3.5, 12, .35), (-19.5, 0, 4.2, 4, .4, 6)], white, root)
-    box_mesh("stripe", [(0, 0, -.5, 38.2, 4.1, .5), (-19.5, 0, 6.2, 4.2, .5, 2.0)], blue, root)
-    box_mesh("engines", [(4, 8, -2.2, 5, 2.2, 2.2), (4, -8, -2.2, 5, 2.2, 2.2)], mat("pl_eng", srgb("#9aa3ad"), .4, metal=.5), root)
-    win = [(x, -2.02, .6, .5, .05, .6) for x in range(-15, 17, 1)] + [(20.6, -1.62, .7, 1.4, .05, .7)]
-    box_mesh("pwin", win, glass, root)
-    # pilot head in cockpit window
-    box_mesh("pilot", [(20.4, -1.3, .55, .5, .5, .5)], mat("pilotskin", srgb("#e0a57f")), root)
-    return root
-
-def earth(radius, loc):
-    m = bpy.data.materials.new("earth")
-    m.use_nodes = True
-    nt = m.node_tree
-    p = nt.nodes.get("Principled BSDF")
-    p.inputs["Roughness"].default_value = .8
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    nz = nt.nodes.new("ShaderNodeTexNoise")
-    nz.inputs["Scale"].default_value = 2.4
-    nz.inputs["Detail"].default_value = 3
-    nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
-    mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (1 / radius,) * 3
-    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
-    nt.links.new(mp.outputs[0], nz.inputs["Vector"])
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.interpolation = "CONSTANT"
-    els = ramp.color_ramp.elements
-    els[0].color = (*srgb("#1f5fb8"), 1)
-    els[1].position = .5; els[1].color = (*srgb("#4f9a45"), 1)
-    e = els.new(.62); e.color = (*srgb("#c9b37a"), 1)
-    e = els.new(.70); e.color = (*srgb("#f2f2f2"), 1)
-    nt.links.new(nz.outputs["Fac"], ramp.inputs["Fac"])
-    nt.links.new(ramp.outputs["Color"], p.inputs["Base Color"])
-    ob = ico("earth", radius, m, 5, loc)
-    # clouds shell
-    cm = bpy.data.materials.new("eclouds")
-    cm.use_nodes = True
-    cnt = cm.node_tree
-    cnt.nodes.clear()
-    out = cnt.nodes.new("ShaderNodeOutputMaterial")
-    tr = cnt.nodes.new("ShaderNodeBsdfTransparent")
-    df = cnt.nodes.new("ShaderNodeBsdfDiffuse")
-    df.inputs["Color"].default_value = (1, 1, 1, 1)
-    tc2 = cnt.nodes.new("ShaderNodeTexCoord")
-    mp2 = cnt.nodes.new("ShaderNodeMapping")
-    mp2.inputs["Scale"].default_value = (2.2 / radius,) * 3
-    n2 = cnt.nodes.new("ShaderNodeTexNoise")
-    n2.inputs["Detail"].default_value = 4
-    cnt.links.new(tc2.outputs["Object"], mp2.inputs["Vector"])
-    cnt.links.new(mp2.outputs[0], n2.inputs["Vector"])
-    r2 = cnt.nodes.new("ShaderNodeValToRGB")
-    r2.color_ramp.interpolation = "CONSTANT"
-    r2.color_ramp.elements[0].color = (0, 0, 0, 1)
-    r2.color_ramp.elements[1].position = .58
-    r2.color_ramp.elements[1].color = (1, 1, 1, 1)
-    cnt.links.new(n2.outputs["Fac"], r2.inputs["Fac"])
-    mx = cnt.nodes.new("ShaderNodeMixShader")
-    cnt.links.new(r2.outputs["Color"], mx.inputs[0])
-    cnt.links.new(tr.outputs[0], mx.inputs[1])
-    cnt.links.new(df.outputs[0], mx.inputs[2])
-    cnt.links.new(mx.outputs[0], out.inputs[0])
-    c = ico("earthclouds", radius * 1.012, cm, 4, loc)
-    # atmosphere rim
-    am = bpy.data.materials.new("atmo")
-    am.use_nodes = True
-    ant = am.node_tree
-    ant.nodes.clear()
-    out = ant.nodes.new("ShaderNodeOutputMaterial")
-    lw = ant.nodes.new("ShaderNodeLayerWeight")
-    lw.inputs["Blend"].default_value = .35
-    em = ant.nodes.new("ShaderNodeEmission")
-    em.inputs["Color"].default_value = (*srgb("#6fb6ff"), 1)
-    em.inputs["Strength"].default_value = 2.5
-    tr = ant.nodes.new("ShaderNodeBsdfTransparent")
-    mx = ant.nodes.new("ShaderNodeMixShader")
-    ant.links.new(lw.outputs["Facing"], mx.inputs[0])
-    ant.links.new(tr.outputs[0], mx.inputs[1])
-    ant.links.new(em.outputs[0], mx.inputs[2])
-    ant.links.new(mx.outputs[0], out.inputs[0])
-    a = ico("atmo", radius * 1.03, am, 4, loc)
-    return ob
-
-def moon_sphere(radius, loc):
-    m = mat("moon", srgb("#bdbab3"), .95)
-    ob = ico("moon", radius, m, 3, loc)
-    me = ob.data
-    rng = random.Random(3)
-    for v in me.vertices:
-        v.co *= 1 + rng.uniform(-.02, .02)
-    return ob
-
-def iss(loc):
-    root = empty("iss", loc)
-    gold, panel, white = mat("gold", srgb("#c9a24a"), .3, metal=.8), mat("panel", srgb("#1c2a5e"), .2, metal=.3), mat("isswhite", srgb("#e6e6e6"), .5)
-    box_mesh("truss", [(0, 0, 0, 40, 1.2, 1.2)], gold, root)
-    box_mesh("modules", [(0, 0, 0, 4, 18, 4), (0, -12, 0, 3, 6, 3), (5, 3, 0, 6, 3.5, 3.5)], white, root)
-    pans = []
-    for x in (-18, -12, 12, 18):
-        for s in (1, -1):
-            pans.append((x, s * 9, 0, 4, 16, .15))
-    box_mesh("panels", pans, panel, root)
-    return root
-
-def satellite(name, loc):
-    root = empty(name, loc)
-    box_mesh(name + "b", [(0, 0, 0, 2, 2, 2.4)], mat("gold", srgb("#c9a24a"), .3, metal=.8), root)
-    box_mesh(name + "p", [(4, 0, 0, 5, 1.6, .08), (-4, 0, 0, 5, 1.6, .08)], mat("panel", srgb("#1c2a5e"), .2, metal=.3), root)
-    return root
-
-def moon_surface(rng):
-    me = bpy.data.meshes.new("lunar")
-    bm = bmesh.new()
-    bmesh.ops.create_grid(bm, x_segments=90, y_segments=90, size=120)
-    craters = [(rng.uniform(-100, 100), rng.uniform(-20, 140), rng.uniform(4, 18)) for _ in range(18)]
-    craters.append((0, 0, 0))
-    for v in bm.verts:
-        x, y = v.co.x, v.co.y
-        z = .25 * math.sin(x * .21) * math.cos(y * .17) + .15 * rng.random()
-        for cx, cy, cr in craters:
-            if cr == 0: continue
-            d = math.hypot(x - cx, y - cy) / cr
-            if d < 1: z -= (1 - d * d) * cr * .18
-            elif d < 1.3: z += (1.3 - d) * cr * .25
-        v.co.z = z
-    bm.to_mesh(me); bm.free()
-    me.materials.append(mat("regolith", srgb("#9b9892"), 1.0))
-    ob = bpy.data.objects.new("lunar", me)
-    bpy.context.scene.collection.objects.link(ob)
-    return ob
-
-# ---------------------------------------------------------------- shot logic
-def smooth(x):
-    x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
-
-def jump_curve(t, t0, t_air, h):
-    """Returns (z, phase) with phase in {'pre','air','post'}."""
-    if t < t0: return 0.0, "pre", 0
+def jz(t, t0, h, t_air):
+    """Parabolic jump height; returns (z, u) with u<0 before takeoff, u>1 after landing."""
     u = (t - t0) / t_air
-    if u > 1: return 0.0, "post", u
-    return 4 * h * u * (1 - u), "air", u
+    if u < 0 or u > 1:
+        return 0.0, u
+    return 4 * h * u * (1 - u), u
 
-def flail(t, k=1.0):
-    return dict(arm_side=2.2 + .5 * math.sin(t * 22 * k), arm_fwd=.4 * math.sin(t * 17 * k),
-                legs=(.6 * math.sin(t * 19 * k), -.6 * math.sin(t * 19 * k)), mouth=2.4)
+
+def flail(t, k=1.0, amp=1.0):
+    return dict(arm_side=2.2 + .5 * amp * math.sin(t * 22 * k), arm_fwd=.4 * amp * math.sin(t * 17 * k),
+                legs=(.6 * amp * math.sin(t * 19 * k), -.6 * amp * math.sin(t * 19 * k)), mouth=2.2, eyes=1.45, brow=1.0)
+
+
+def talk(t, a, b, base=1.0, open_=1.9):
+    """Mouth value for a line spoken between a and b."""
+    if a <= t <= b:
+        return open_ if int(t * 9) % 2 else base + .2
+    return base
+
+
+def blink(t, seed=0.0):
+    return .1 if ((t + seed) % 2.6) < .09 else 1.0
+
 
 class Shot:
     def __init__(self, beat, rng):
-        self.b = beat; self.rng = rng
-        self.extra = []
+        self.b, self.rng, self.kind = beat, rng, beat["shot"]
+        self.cuts = []
 
-    # ---- setup per shot type
+    # ------------------------------------------------------------ helpers
+    def cam_set(self, pos, tgt, lens=None, focus=None):
+        self.cam.location = pos
+        self.tgt.location = tgt
+        if lens: self.cam.data.lens = lens
+        self.focus.location = focus if focus is not None else tgt
+
+    def new_cam(self, lens=35, fstop=4.0):
+        self.cam, self.tgt = camera(lens)
+        self.focus = empty("focus")
+        dof(self.cam, self.focus, fstop)
+
+    def guy(self, loc=GUYPOS, rotz=-1.3, ball=True):
+        g = Char("guy", GUY, loc, rotz=rotz)
+        if ball: hold_ball(g)
+        self.g = g
+        return g
+
+    def space_env(self, h, rr=3000.0):
+        world_gradient((0, 0, 0), (0, 0, 0), 1.0, stars=True)
+        sun((-0.6, -0.6, 0.5), 5.0)
+        fill = bpy.data.lights.new("fill", "SUN"); fill.energy = .45; fill.color = (.6, .7, 1)
+        fo = bpy.data.objects.new("fill", fill); bpy.context.scene.collection.objects.link(fo)
+        fo.rotation_euler = Euler((math.radians(-60), 0, math.radians(30)))
+        dist = rr * (R + h) / R
+        u = min(1, max(0, math.log(h / 131e3) / math.log(30000e3 / 131e3)))
+        lo, hi = Vector((0.15, 0.45, -1)).normalized(), Vector((0.5, 0.85, -0.42)).normalized()
+        d = lo.lerp(hi, u).normalized()
+        self.edir = d
+        self.earth = sets.earth(rr, tuple(d * dist))
+        self.earth.rotation_euler = (0.3, 0.2, (self.b["n"] or 0) * .15)
+
+    def sky_env(self, h, clouds_z=(1800, 3200)):
+        t = min(1, math.log2(h / 1000) / 6)
+        hor = [srgb("#d6e6f5"), srgb("#9cc0e6"), srgb("#6c8fc0")]
+        zen = [srgb("#4f8fdc"), srgb("#1d3f8f"), srgb("#02040d")]
+        hz = lerp(hor[0], hor[1], t * 2) if t < .5 else lerp(hor[1], hor[2], (t - .5) * 2)
+        zn = lerp(zen[0], zen[1], t * 2) if t < .5 else lerp(zen[1], zen[2], (t - .5) * 2)
+        lib.HAZE = (hz, 300, 6000, .55) if h < 3000 else None
+        world_gradient(hz, zn, 1.2, stars=t > .7)
+        sun((-0.35, -0.75, 0.55), 5.5, (1, .92, .8), 2.0)
+        sets.ground_far()
+        sets.clouds(self.rng, 140, 30000, clouds_z)
+
+    # ------------------------------------------------------------ setup
     def setup(self):
-        b, rng = self.b, self.rng
-        kind = b["shot"]
-        self.kind = kind
-        global HAZE
-        if kind in ("intro", "street", "crater"):
-            HAZE = (srgb("#e6e9ec"), 35, 380, .55)
-            self.nwin = build_street(rng)
-            self.guy = Char("guy", GUY, (1.9, 2.6, .08), rotz=-1.3)
-            self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=-0.9)
-            self.cam, self.tgt = camera(35 if kind != "intro" else 45)
-            dof(self.cam, self.guy.neck, 2.8 if kind != "street" or b["n"] <= 4 else 5.6)
-            if self.nwin:
-                nx, ny, nz = self.nwin
-                self.neighbor = empty("nb", (nx, ny - .35, nz - .9))
-                self.neighbor.rotation_euler = (0, 0, -.6)
-                box_mesh("nb_head", [(0, 0, .95, .44, .42, .44)], mat("nbskin", srgb("#f1c6a8")), self.neighbor)
-                box_mesh("nb_hair", [(0, .05, 1.2, .5, .5, .16), (0, .18, .85, .52, .2, .7)], mat("nbhair", srgb("#7a3b1c")), self.neighbor)
-                box_mesh("nb_body", [(0, 0, .35, .56, .3, .7)], mat("nbtop", srgb("#d8577a")), self.neighbor)
-                box_mesh("nb_eyes", [(.1, -.22, 1.0, .08, .02, .08), (-.1, -.22, 1.0, .08, .02, .08)], mat("pupil", (0, 0, 0)), self.neighbor)
-                self.nb_mouth = box_mesh("nb_mouth", [(0, 0, 0, .12, .02, .1)], mat("mouth", (0, 0, 0)), self.neighbor, (0, -.22, .82))
-                for ob in [self.neighbor] + list(self.neighbor.children):
-                    ob.hide_render = True
-            if kind == "crater":
-                self.crater = box_mesh("crater", [(0, 0, 0, 1, 1, 1)], mat("crater", srgb("#2a2622"), 1.0), loc=(1.9, 2.6, .09))
-                rub = [(math.cos(a) * 3.2, math.sin(a) * 3.2, .3, rng.uniform(.4, 1), rng.uniform(.4, 1), rng.uniform(.3, .8))
-                       for a in [k / 22 * 6.283 for k in range(22)]]
-                self.rubble = box_mesh("rubble", rub, mat("sidewalk", (0, 0, 0)), loc=(1.9, 2.6, 0), bevel=.05)
-                self.dust = []
-                dm = mat("dust", srgb("#c8c0b0"), 1.0)
-                for k in range(26):
-                    a = k / 26 * 6.283
-                    self.dust.append((box_mesh(f"dust{k}", [(0, 0, 0, 1, 1, 1)], dm), a, rng.uniform(.6, 1.2)))
-        elif kind == "apex_city":
-            HAZE = (srgb("#e6e9ec"), 100, 1600, .65)
-            world_gradient(srgb("#f3efe6"), srgb("#6aa4e6"), 1.25)
-            sun((-0.35, -0.75, 0.55), 5.5, (1, .9, .78), 2.0)
-            build_city(rng, 900, 40)
-            self.guy = Char("guy", GUY, (0, 0, 0))
-            self.cam, self.tgt = camera(35)
-            dof(self.cam, self.guy.neck, 4.0)
-            if b["n"] >= 9:
-                self.birds = []
-                bm_ = mat("bird", srgb("#555a66"))
-                for k in range(5):
-                    self.birds.append(box_mesh(f"bird{k}", [(0, 0, 0, .3, .6, .2), (.45, 0, .05, .6, .25, .05), (-.45, 0, .05, .6, .25, .05)], bm_))
-        elif kind in ("apex_sky", "apex_plane"):
-            h = b["h"]
-            t = min(1, math.log2(h / 1000) / 6)  # 1km..64km
-            hor = [srgb("#d6e6f5"), srgb("#9cc0e6"), srgb("#6c8fc0")]
-            zen = [srgb("#4f8fdc"), srgb("#1d3f8f"), srgb("#02040d")]
-            lerp = lambda a, c, u: tuple(a[i] + (c[i] - a[i]) * u for i in range(3))
-            hz = lerp(hor[0], hor[1], t * 2) if t < .5 else lerp(hor[1], hor[2], (t - .5) * 2)
-            zn = lerp(zen[0], zen[1], t * 2) if t < .5 else lerp(zen[1], zen[2], (t - .5) * 2)
-            HAZE = (hz, 200, 5000, .6) if h < 3000 else None
-            world_gradient(hz, zn, 1.2, stars=t > .7)
-            sun((-0.35, -0.75, 0.55), 5.5, (1, .92, .8), 2.0)
-            ground_far()
-            if h < 3000:
-                build_city(rng, 900, 0)
-            clouds(rng)
-            self.guy = Char("guy", GUY, (0, 0, h))
-            self.cam, self.tgt = camera(35)
-            dof(self.cam, self.guy.neck, 4.0)
-            if kind == "apex_plane":
-                self.plane = airliner((0, 0, 0))
-            if b["n"] == 15:
-                vm = bpy.data.materials.new("vapor")
-                vm.use_nodes = True
-                p = vm.node_tree.nodes.get("Principled BSDF")
-                p.inputs["Base Color"].default_value = (1, 1, 1, 1)
-                p.inputs["Alpha"].default_value = .35
-                self.vapor = cone("vapor", 0.2, 2.2, 3.0, vm, 16)
-            if b["n"] == 18:
-                fm = mat("fire", srgb("#ff7a1a"), emit=12)
-                self.fire = [cone(f"fire{k}", .17, .02, .7, fm, 6) for k in range(2)]
-        elif kind.startswith("space"):
-            world_gradient((0, 0, 0), (0, 0, 0), 1.0, stars=True)
-            sun((-0.6, -0.6, 0.5), 5.0)
-            fill = bpy.data.lights.new("fill", "SUN"); fill.energy = .4; fill.color = (.6, .7, 1)
-            fo = bpy.data.objects.new("fill", fill); bpy.context.scene.collection.objects.link(fo)
-            fo.rotation_euler = Euler((math.radians(-60), 0, math.radians(30)))
-            h = b["h"]
-            Rr = 3000.0
-            dist = Rr * (R + h) / R
-            # Earth below and behind the guy
-            u = min(1, max(0, math.log(h / 131e3) / math.log(30000e3 / 131e3)))
-            lo, hi = Vector((0.15, 0.45, -1)).normalized(), Vector((0.5, 0.85, -0.42)).normalized()
-            d = (lo.lerp(hi, u)).normalized()
-            self.earth = earth(Rr, tuple(d * dist))
-            self.earth.rotation_euler = (0.3, 0.2, b["n"] * .15)
-            self.guy = Char("guy", GUY, (0, 0, 0))
-            self.cam, self.tgt = camera(35)
-            dof(self.cam, self.guy.neck, 5.6)
-            if kind == "space_iss":
-                self.iss = iss((0, 0, 0))
-            if kind == "space_sats":
-                self.sats = [satellite(f"sat{k}", (0, 0, 0)) for k in range(2)]
-            if kind == "space_moon":
-                md = 384400e3 - h
-                mr = 1737e3 / md * 6000 * 5   # exaggerated angular size
-                self.moon = moon_sphere(mr * 2, (0.45 * 6000, 0.85 * 6000, 0.12 * 6000))
-            if b["n"] == 22:
-                self.guy.prop = box_mesh("chips", [(0, 0, -.75, .26, .1, .34)], mat("chips", srgb("#e8302a"), .4), self.guy.arms[0])
-            if b["n"] == 26:
-                self.guy.prop = box_mesh("phone", [(0, -.05, -.72, .09, .05, .18)], mat("phone", srgb("#111111"), .2), self.guy.arms[0])
-        elif kind in ("moon_land", "moon_jump"):
-            world_gradient((0, 0, 0), (0, 0, 0), 1.0, stars=True)
-            sun((-0.8, -0.5, 0.35), 5.5, (1, 1, 1), 1.0)
-            fill = bpy.data.lights.new("fill", "SUN"); fill.energy = .3; fill.color = (.6, .7, 1)
-            fo = bpy.data.objects.new("fill", fill); bpy.context.scene.collection.objects.link(fo)
-            fo.rotation_euler = Euler((math.radians(-50), 0, math.radians(200)))
-            moon_surface(rng)
-            self.earth = earth(4200, (19000, 59000, 21000))
-            self.guy = Char("guy", GUY, (0, 0, 0))
-            self.cam, self.tgt = camera(32)
-            dof(self.cam, self.guy.neck, 4.0)
-            self.dust = []
-            dm = mat("mdust", srgb("#a9a6a0"), 1.0)
-            for k in range(30):
-                a = k / 30 * 6.283
-                self.dust.append((box_mesh(f"md{k}", [(0, 0, 0, 1, 1, 1)], dm), a, rng.uniform(.6, 1.3)))
+        k, b, rng = self.kind, self.b, self.rng
+        lib.HAZE = None
+        if k in STREET:
+            mode = "night" if k == "night" else "dawn" if k == "epilogue" else "day"
+            if k in HIGH:
+                lib.HAZE = (srgb("#e3e9ef"), 80, 2500, .62) if k != "reveal_sky" else (srgb("#dde7f1"), 150, 4500, .72)
+            elif mode == "night":
+                lib.HAZE = (srgb("#1b2440"), 40, 500, .6)
+            elif mode == "dawn":
+                lib.HAZE = (srgb("#f3c9a8"), 40, 450, .55)
+            else:
+                lib.HAZE = (srgb("#e6e9ec"), 35, 420, .55)
+            self.hoop = sets.build_street(rng, mode, peds=k not in ("night", "epilogue"))
+            if k in HIGH:
+                sets.ground_far()
+            if k == "reveal_sky":
+                sets.clouds(rng, 70, 7000, (650, 1150))
+        elif k in SKY:
+            self.sky_env(b["h"])
+        elif k in SPACE:
+            self.space_env(b["h"])
+        getattr(self, "setup_" + k)()
 
-    # ---- per-frame update
-    def update(self, t):
-        b, kind, D = self.b, self.kind, self.b["dur"]
-        g = self.guy
-        if kind == "intro":
-            g.root.location = (1.9, 2.6, .08)
-            g.pose(arm_side=.12, mouth=1.6 if 2.0 < t < 2.6 else 1.0)
-            self.friend.pose(arm_side=.12, arm_fwd=.9 if t < 1.6 else .2, arm_fwd_l=.1, mouth=1.6 if .2 < t < 1.6 and int(t * 9) % 2 else 1)
-            u = smooth(t / D)
-            self.cam.location = (-4.6 + 1.2 * u, 0.9 + .3 * u, 1.45)
-            self.tgt.location = (1.1, 3.2, 1.6 + .1 * u)
-            return
-        if kind == "street":
-            h = b["h"]
-            t_air = min(b["hang"], D - .85)
-            t0 = .35
-            z, ph, u = jump_curve(t, t0, t_air, h)
+    # ------------------------------------------------------------ STREET SHOTS
+    def setup_intro(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=-0.9)
+        self.new_cam(28, 2.2)
+        self.cuts = [2.1]
+
+    def upd_intro(self, t):
+        g, f = self.g, self.friend
+        g.pose(arm_side=.12, mouth=talk(t, 2.35, 2.85), smile=.5, eyes=.8 if t > 2.1 else blink(t), brow_ang=-.2, brow=.2)
+        f.pose(arm_side=.12, arm_fwd=1.0 if .4 < t < 1.6 else .15, arm_fwd_l=.1, mouth=talk(t, .25, 1.85), brow=.6,
+               brow_ang=-.15, smile=.4, eyes=blink(t, 1), head_turn=.25, look=(.6, 0))
+        if t < 2.1:
+            u = t / 2.1
+            face = Vector((0.4, 3.7, 2.04))
+            gh = Vector((1.9, 2.6, 1.95))
+            self.cam_set(Vector((-1.25, 3.0, 2.0)).lerp(Vector((-.95, 3.1, 2.02)), u) + Vector(wob(t, .015)),
+                         face.lerp(gh, .3), 28, face)
+        else:
+            u = (t - 2.1) / 1.5
+            fd = Vector((math.sin(-1.3), -math.cos(-1.3), 0))
+            face = Vector((1.9, 2.6, 2.0))
+            pos = face + fd * (1.55 - .35 * smooth(u)) + Vector((0, 0, -.5)) + Vector((-fd.y, fd.x, 0)) * .25
+            self.cam_set(pos + Vector(wob(t, .01)), face + Vector((0, 0, .25)), 30, face)
+
+    def setup_street_wide(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=-0.9)
+        self.new_cam(32, 3.5)
+
+    def street_jump(self, t, t0=.3):
+        b, g = self.b, self.g
+        h = b["h"]
+        t_air = b["hang"]
+        z, u = jz(t, t0, h, t_air)
+        g.root.location = (GUYPOS[0], GUYPOS[1], GUYPOS[2] + z)
+        if u < 0:
+            c = smooth(t / t0)
+            g.pose(arm_side=.12 - .5 * c, arm_fwd=-.6 * c, squash=1 - .18 * c, lean=.1 * c, eyes=.9, brow_ang=-.2)
+        elif u <= 1:
+            g.pose(arm_side=2.6 if u < .6 else 1.6, legs=(.3, -.2), squash=1.05, mouth=1.4, smile=.6, eyes=1.1)
+        else:
+            k = min(1, (u - 1) * t_air / .25)
+            g.pose(arm_side=1.0 - .8 * smooth(k), squash=.85 + .15 * smooth(k), smile=.6, eyes=blink(t))
+        return z, u
+
+    def upd_street_wide(self, t):
+        self.street_jump(t)
+        self.friend.pose(arm_side=-.35, arm_fwd=1.35, arm_fwd_l=1.35, brow=-.3, mouth=.8, eyes=.85, head_turn=.2)
+        u = t / self.b["dur"]
+        self.cam_set((-6.6 + .5 * u, -.1 + .2 * u, 1.45), (2.0, 2.9, 1.55), 32, (1.9, 2.6, 1.6))
+
+    def setup_street_low(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=-0.9)
+        self.new_cam(22, 2.8)
+
+    def upd_street_low(self, t):
+        z, u = self.street_jump(t)
+        self.friend.pose(arm_side=-.35, arm_fwd=1.35, arm_fwd_l=1.35, brow=.3, mouth=1.1, eyes=1.0, head_turn=.3,
+                         head_tilt=-.2 * (0 < u < 1))
+        self.cam_set((0.0 + .25 * t, -0.4, .32), (2.1, 2.7, 1.7 + .3 * z), 22, (1.9, 2.6, 1.6 + z))
+
+    def setup_rim(self):
+        self.guy((2.6, 2.98, .08), rotz=math.pi / 2)
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=facing(2.2, -.72))
+        self.new_cam(26, 3.2)
+        self.cuts = [1.5]
+
+    def upd_rim(self, t):
+        g, f = self.g, self.friend
+        j = t if t < .45 else (.45 + .3 * (t - .45) if t < 1.5 else .765 + (t - 1.5))
+        t_air = hang_time(2.0)
+        z, u = jz(j, .05, 2.0, t_air)
+        hang0, hang1 = 1.92, 2.45
+        if hang0 <= t < hang1:   # hanging off the rim
+            sw = math.sin((t - hang0) * 9) * math.exp(-(t - hang0) * 3)
+            g.root.location = (2.6, 2.98, .8 + .04 * sw)
+            g.pose(arm_fwd_l=3.0, arm_side=.4 + .2 * sw, legs=(.3 * sw, -.3 * sw), mouth=1.6, smile=.8, eyes=1.1, brow=.6)
+            self.hoop["piv"].rotation_euler = (0, -.05 - .04 * sw, 0)
+        else:
+            zz = z if t < hang0 else max(0.0, .8 - 4.9 * (t - hang1) ** 2)
+            g.root.location = (2.6, 2.98, .08 + zz)
+            g.pose(arm_fwd_l=2.9, arm_side=.3, legs=(.35, -.25), squash=1.05, mouth=1.5, smile=.7, eyes=1.2, brow=.5)
+            self.hoop["piv"].rotation_euler = (0, 0, 0)
+        if t < 1.5:
+            u2 = smooth(t / 1.5)
+            self.cam_set((1.45 + .2 * u2, -1.5, 2.3 + .7 * u2), (2.5, 2.9, 3.0 + .9 * u2), 26, (2.6, 2.98, 3.6))
+        else:
+            k = t - 1.5
+            f.pose(arm_side=.15, arm_fwd=.3 + .9 * smooth(k / .3), arm_fwd_l=.2, mouth=talk(t, 1.55, 2.6, 2.0, 2.4),
+                   eyes=1.55, brow=1.1, head_tilt=-.35, look=(.5, .6))
+            face = Vector((0.4, 3.7, 2.02))
+            self.cam_set((1.62 - .08 * k, 3.05 + .03 * k, 1.85), face + Vector((0, 0, .05)), 32, face)
+
+    def setup_window(self):
+        self.WX = 8.0
+        sets.window_bay(self.WX, 5.7)
+        self.nb = Char("nb", NEIGH, (self.WX, 5.08, 3.97), rotz=.15, long_hair=True)
+        self.mug = box_mesh("mug", [(0, -.06, -.85, .14, .14, .18)], mat("mugw", srgb("#f4f4f4"), .4), self.nb.arms[0])
+        self.guy((self.WX - .15, 2.85, .08), rotz=math.pi)
+        self.new_cam(30, 4.5)
+
+    def upd_window(self, t):
+        g, nb = self.g, self.nb
+        z, u = jz(t, .3, 4.0, self.b["hang"])
+        g.root.location = (self.WX - .15, 2.85, .08 + z)
+        if u < 0:
+            g.pose(squash=.85, arm_side=-.3)
+        elif u <= 1:
+            wave = 2.5 + .35 * math.sin(t * 13)
+            g.pose(arm_side=.5, arm_side_l=wave, legs=(.25, -.15), smile=1.0, eyes=1.1, brow=.6, head_turn=-.15)
+        else:
+            g.pose(squash=.85)
+        sip = t < .85
+        shock = t > .9
+        nb.pose(arm_fwd=1.9 if sip else .5, arm_side=.1, arm_fwd_l=.1, mouth=talk(t, 1.15, 1.75, 1.0, 2.6) if shock else 1.0,
+                eyes=1.65 if shock else blink(t), brow=1.0 if shock else 0, brow_ang=-.35 if t > 1.15 else 0,
+                head_tilt=-.12 if shock else .1, look=(0, .3) if shock else (0, -.3))
+        uu = smooth(min(1, t / 1.3))
+        self.cam_set((10.3 - .4 * uu, -0.3 + .5 * uu, 4.7 + .9 * uu), (8.0, 4.6, 5.25 + .4 * uu), 30, (self.WX, 5.08, 5.95))
+
+    def setup_pigeon(self):
+        self.pg, self.pgh, self.pgw = pigeon("pg", (1.0, 5.6, 9.0), -math.pi / 2, 1.15)
+        self.guy((1.9, 2.4, .08), rotz=math.pi)
+        self.new_cam(40, 3.2)
+
+    def upd_pigeon(self, t):
+        g = self.g
+        z, u = jz(t, -.35, 8.0, self.b["hang"])
+        g.root.location = (1.9, 2.4, .08 + z)
+        g.pose(arm_side=.6 + .2 * math.sin(t * 3), legs=(.2, -.1), eyes=.85 if t < 1.3 else 1.2, mouth=1.0, head_turn=.35,
+               brow=-.2, look=(-.6, 0))
+        # pigeon tracks him, then turns to camera
+        head_z = .08 + z + 1.9
+        look_guy = -1.15 + .15 * max(-1, min(1, (head_z - 9.5)))
+        if t < 1.9:
+            self.pgh.rotation_euler = (.3 * max(-1, min(1, (head_z - 9.6) / 2)), 0, look_guy + .06 * math.sin(t * 20) * (t > 1.0))
+        else:
+            k = smooth((t - 1.9) / .2)
+            self.pgh.rotation_euler = (0, 0, lerp(look_guy, 1.35, k))
+        self.pg.location = (1.0, 5.6, 9.0 + .01 * abs(math.sin(t * 6)))
+        uu = smooth(max(0, (t - 1.85) / .75))
+        pos = Vector((-0.2, 7.4, 9.5)).lerp(Vector((0.15, 7.05, 9.42)), uu)
+        tgt = Vector((1.45, 3.3, 9.85)).lerp(Vector((1.0, 5.6, 9.35)), uu)
+        foc = Vector((1.0, 5.6, 9.35)) if (t > 1.8 or t < .2) else Vector((1.9, 2.4, head_z))
+        self.cam_set(pos, tgt, lerp(32, 50, uu), foc)
+
+    def setup_land(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=-0.9)
+        crk = mat("crack", srgb("#1e1f24"))
+        self.cracks = box_mesh("cracks", [(math.cos(a) * 1.0, math.sin(a) * 1.0, 0, 2.0, .07, .006) for a in [k * 1.07 for k in range(6)]],
+                               crk, loc=(1.9, 2.6, .083))
+        for i, p in enumerate(self.cracks.data.vertices): pass
+        self.cracks.rotation_euler = (0, 0, 0)
+        for p in self.cracks.data.polygons: pass
+        self.dust = [box_mesh(f"d{k}", [(0, 0, 0, 1, 1, 1)], mat("dust", srgb("#cfc8b8"), 1.0)) for k in range(14)]
+        self.new_cam(22, 3.2)
+
+    def upd_land(self, t):
+        g, ti = self.g, .45
+        if t < ti:
+            dt = ti - t
+            z = 17.7 * dt + 4.9 * dt * dt
+            g.pose(arm_side=2.8, legs=(.3, -.2), mouth=2.2, eyes=1.5, brow=1)
+        else:
+            z = 0
+            k = t - ti
+            wob_ = .18 * math.sin(k * 38) * math.exp(-k * .8)
+            if t < 1.45:
+                g.pose(arm_side=1.3 + .4 * math.sin(k * 7), squash=.62 + .25 * smooth(k / .6), legs=(wob_, -wob_), mouth=1.8,
+                       eyes=1.5 if k < .4 else 1.25, brow_ang=.45, brow=.6, lean=.15)
+            else:
+                g.pose(arm_side=.3, arm_fwd=1.3, squash=.9 + .05 * math.sin(k * 30), legs=(wob_, -wob_), mouth=talk(t, 1.5, 2.45, 1.0, 1.6),
+                       smile=.6, eyes=1.25 + .25 * (int(t * 5) % 2), brow_ang=.4, brow=.4, lean=.1)
+        g.root.location = (GUYPOS[0], GUYPOS[1], GUYPOS[2] + z)
+        self.cracks.scale = (1, 1, 1) if t >= ti else (.001, .001, .001)
+        for i, d in enumerate(self.dust):
+            a = i / len(self.dust) * 6.283
+            if t < ti:
+                d.location = (0, 0, -20)
+            else:
+                k = t - ti
+                r = .5 + 2.6 * (1 - math.exp(-k * 3))
+                d.location = (1.9 + math.cos(a) * r, 2.6 + math.sin(a) * r, .15 + .5 * k * math.exp(-k))
+                s = .35 * max(0, 1 - k / 1.8) * (1 + .3 * (i % 3))
+                d.scale = (s, s, s * .7)
+        self.friend.pose(arm_side=.15, arm_fwd=.4, mouth=2.0 if t > ti else 1, eyes=1.5 if t > ti else 1, brow=1, head_tilt=-.3 if t < ti else 0)
+        sh = shake(t, ti, .12, 5)
+        uu = smooth(max(0, (t - .6) / 2))
+        pos = Vector((-1.35, 0.55, .3)).lerp(Vector((-.6, 1.0, .45)), uu) + Vector(sh)
+        tgt = Vector((1.9, 2.6, 1.0 + (3.0 if t < ti else 0) * (1 - t / ti)))
+        self.cam_set(pos, tgt, 22, (1.9, 2.6, 1.0))
+
+    def apex(self, t, tm):
+        """Height near apex of current jump (real gravity), centred at time tm."""
+        return self.b["h"] - 4.9 * (t - tm) ** 2
+
+    def setup_reveal_city(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=facing(1.5, -1.1))
+        self.new_cam(28, 5.6)
+
+    def upd_reveal_city(self, t):
+        g = self.g
+        z = self.apex(t, 1.0)
+        g.root.location = (1.9, 2.6, z)
+        if t < .9:
+            g.pose(**flail(t, .6, .6))
+        else:
+            g.pose(arm_side=1.6 + .2 * math.sin(t * 5), arm_fwd=.3, legs=(.2, -.2), head_tilt=.55, eyes=1.6, look=(0, -1),
+                   mouth=1.9, brow=1.0, brow_ang=.35)
+        self.friend.pose(arm_side=.15, arm_fwd=.9, head_tilt=-.8, mouth=2.0, eyes=1.4)
+        face = Vector((1.9, 2.6, z + 1.95))
+        yaw0 = math.atan2(-math.cos(-1.3), math.sin(-1.3))  # direction he faces
+        u = smooth((t - .55) / 1.7)
+        d = 1.45 * (42 / 1.45) ** u
+        pos = orbit(face, d, yaw0 + .55 * u, .05 + .5 * u)
+        tgt = face.lerp(Vector((1.9, 2.6, z * .45)), u * .3)
+        self.cam_set(Vector(pos) + Vector(wob(t, .02)), tgt, 28, face)
+
+    def setup_filming(self):
+        self.guy(rotz=facing(-15.9, -10.6))
+        self.new_cam(16, 32)
+        self.cam.data.dof.use_dof = False
+
+    def upd_filming(self, t):
+        g = self.g
+        z = self.apex(t, 1.1)
+        g.root.location = (1.9, 2.6, z)
+        if t < 1.1:
+            g.pose(**flail(t, .6, .7))
+        else:
+            g.pose(arm_side=.4, arm_side_l=2.5 + .35 * math.sin(t * 12), head_tilt=.6, lean=.25, smile=1, eyes=1.1, brow=.5,
+                   legs=(.2, -.1))
+        zoom = smooth((t - .35) / .9)
+        lens = 16 * (190 / 16) ** zoom
+        base = Vector((-14, -8, 1.6))
+        aim = Vector((1.9, 2.6, z + 1.0))
+        d = (aim - base).length
+        jit = Vector(wob(t * 2.5, .0022 * d * min(1, lens / 60)))
+        self.cam_set(base + Vector(wob(t, .02)), lerp(Vector((-4, -2, 30)), aim, smooth(t / .5)) + jit, lens)
+
+    def setup_topdown(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=facing(1.5, -1.1))
+        self.new_cam(24, 11)
+
+    def upd_topdown(self, t):
+        g = self.g
+        z = self.apex(t, 1.0)
+        g.root.location = (1.9, 2.6, z)
+        p = flail(t, .7)
+        p.update(lean=-1.25, head_tilt=-.3)
+        g.pose(**p)
+        self.friend.pose(arm_side=2.6 + .4 * math.sin(t * 14), head_tilt=-.9, mouth=talk(t, .3, 1.3, 1.2, 2.3), eyes=1.4)
+        c = Vector((1.9, 2.6, z + 1.0))
+        pos = orbit(c, 4.8, .3 + .35 * t, 1.25)
+        self.cam_set(Vector(pos), c + Vector((0, 0, -1.0)), 24, c)
+
+    def setup_bird(self):
+        self.guy(rotz=-1.3)
+        self.pg, self.pgh, self.pgw = pigeon("bird", (0, 0, 0), -1.3, 1.25)
+        self.new_cam(30, 5.6)
+
+    def upd_bird(self, t):
+        g = self.g
+        z = self.apex(t, 1.1)
+        g.root.location = (1.9, 2.6, z)
+        g.pose(arm_side=1.5 + .15 * math.sin(t * 4), arm_side_l=1.5 + .15 * math.sin(t * 4 + 1), legs=(.15, -.1), head_turn=.5,
+               eyes=1.15, smile=.6, brow=.3, look=(.8, 0))
+        flap = t < 1.55
+        bp = Vector((1.9 - .96, 2.6 + 1.14, z + 1.25))
+        if not flap:
+            k = t - 1.55
+            bp += Vector((0, 0, -4.9 * k * k))
+        self.pg.location = bp
+        self.pg.rotation_euler = (0 if flap else .5 * (t - 1.55), 0, -1.3 + .9)
+        for i, w in enumerate(self.pgw):
+            w.rotation_euler = (0, (1 if i == 0 else -1) * (.9 * math.sin(t * 26) if flap else .05), 0)
+        self.pgh.rotation_euler = (0, 0, -1.2 if t < .9 else (1.2 if t < 1.35 else 0.0))
+        c = Vector((1.9, 2.6, z + 1.5)).lerp(bp, .3)
+        pos = orbit(c, 4.2, -2.45 + .25 * t, -.12)
+        self.cam_set(Vector(pos) + Vector(wob(t, .03)), c, 30, c)
+
+    def setup_crater(self):
+        self.guy()
+        self.friend = Char("fr", FRIEND, (-1.2, 4.2, .08), rotz=facing(1, -.4))
+        rng = self.rng
+        self.crater = cone("crater", .5, .5, 1.0, mat("craterm", srgb("#2a2622"), 1.0), 18, cap=True)
+        self.crater.location = (1.9, 2.6, .09)
+        rub = [(math.cos(a) * 3.0, math.sin(a) * 3.0, .25, rng.uniform(.3, .9), rng.uniform(.3, .9), rng.uniform(.25, .6))
+               for a in [k / 22 * 6.283 for k in range(22)]]
+        self.rubble = box_mesh("rubble", rub, mat("sidewalk", (0, 0, 0)), loc=(1.9, 2.6, 0), bevel=.04)
+        self.cracks = box_mesh("cracks", [(math.cos(a) * 4.5, math.sin(a) * 4.5, 0, 5.0, .1, .02) for a in [k * .9 for k in range(7)]],
+                               mat("crack", srgb("#1e1f24")), loc=(1.9, 2.6, .1))
+        dm = mat("dust", srgb("#cfc8b8"), 1.0)
+        self.dust = [(box_mesh(f"dust{k}", [(0, 0, 0, 1, 1, 1)], dm), k / 26 * 6.283, rng.uniform(.6, 1.2)) for k in range(26)]
+        self.trail = cone("trail", .5, .05, 1.0, emit_mat("trailm", srgb("#ff7a1a"), 3.5), 8)
+        self.new_cam(24, 4)
+        self.cuts = [1.25]
+
+    def upd_crater(self, t):
+        g, ti = self.g, .7
+        if t < ti:
+            z = 70 * (1 - t / ti)
             g.root.location = (1.9, 2.6, .08 + z)
-            if ph == "pre":
-                c = smooth(t / t0)
-                g.pose(arm_side=.12 - .5 * c, arm_fwd=-.6 * c, squash=1 - .18 * c, lean=.1 * c)
-            elif ph == "air":
-                if u < .15: g.pose(arm_side=2.9, squash=1.12, legs=(.2, -.1))
-                elif b["n"] >= 4: g.pose(**flail(t, 1.0))
-                else: g.pose(arm_side=2.6 if u < .6 else 1.5, legs=(.3, -.2), squash=1.05)
-            else:
-                k = min(1, (t - t0 - t_air) / .25)
-                sq = .7 + .3 * smooth(k) if b["n"] >= 5 else .85 + .15 * smooth(k)
-                g.pose(arm_side=1.0 - .8 * smooth(k), squash=sq, mouth=2 if b["n"] >= 6 else 1)
-                if b["n"] == 6 and (t - t0 - t_air) > .3:
-                    g.pose(arm_side=.2, squash=.82, lean=.25, mouth=1.6 if int(t * 8) % 2 else 1.1)
-            # friend reacts
-            shocked = b["n"] >= 3 and ph != "pre"
-            self.friend.pose(arm_side=.12, arm_fwd=2.6 if (b["n"] >= 5 and ph == "air") else (.4 if shocked else 0),
-                             mouth=2.2 if shocked else 1, head_tilt=-.25 * (z / max(h, 1)) if ph == "air" else 0)
-            # neighbor
-            if hasattr(self, "neighbor"):
-                for ob in [self.neighbor] + list(self.neighbor.children):
-                    ob.hide_render = b["n"] != 4
-                self.nb_mouth.scale = (1, 1, 2.5 if (b["n"] == 4 and .9 < t < 1.6) else 1)
-            # camera
-            back = {1: 6, 2: 6, 3: 7, 4: 9.5, 5: 14, 6: 21}[b["n"]]
-            self.cam.location = (1.9 - back, 0.5, 1.2)
-            frame_h = .5 * z + .5 * min(h, 3) if b["n"] <= 4 else .6 * z + .9
-            self.tgt.location = (1.9, 2.6, 1.3 + frame_h)
-            if b["n"] == 6 and ph == "post" and (t - t0 - t_air) < .3:
-                s = .25 * (1 - (t - t0 - t_air) / .3)
-                self.cam.location = (1.9 - back + self.rng.uniform(-s, s), 0.5, 1.2 + self.rng.uniform(-s, s))
-            return
-        if kind == "apex_city":
-            h = b["h"]
-            tm = D * .55
-            k = 7.0 / tm ** 2
-            z = h - k * (t - tm) ** 2
-            g.root.location = (0, 0, z)
-            g.root.rotation_euler = (0, 0, .5 + .3 * t)
-            g.pose(**flail(t, .8))
-            self.cam.location = (-5.5, -7.5, h + 1.8)
-            self.tgt.location = (0, 0, h - .2)
-            if hasattr(self, "birds"):
-                for i, bd in enumerate(self.birds):
-                    bd.location = (-6 + i * 1.6 + 3 * t, 4 + i * .8, h + 1.5 + .5 * math.sin(i + t * 3))
-                    bd.rotation_euler = (0, .4 * math.sin(t * 14 + i), .4)
-            return
-        if kind == "crater":
-            ti = .55
+            g.root.rotation_euler = (0, 0, -1.3)
+            g.pose(arm_side=2.9, legs=(.1, -.1), mouth=2.4, eyes=1.7, brow=1.2, squash=1.1)
+            self.trail.location = (1.9, 2.6, .08 + z + 3.3)
+            self.trail.scale = (1.2, 1.2, 5)
+        else:
+            k = t - ti
+            g.root.location = (1.9, 2.6, -.55)
+            self.trail.location = (0, 0, -50)
+            thumbs = t > 1.75
+            g.pose(arm_side=.4, arm_fwd=2.7 if thumbs else .4, squash=.75 + .25 * smooth(k / .5), mouth=1.3, smile=.7,
+                   eyes=.6 if not thumbs else .75, brow_ang=.3, head_tilt=-.2)
+        sz = 0.001 if t < ti else 5.2
+        self.crater.scale = (sz, sz, .06)
+        self.rubble.scale = (1, 1, 0.001 if t < ti else 1)
+        self.cracks.scale = (1, 1, 1) if t >= ti else (.001, .001, .001)
+        for ob, a, sp in self.dust:
             if t < ti:
-                z = 60 * (1 - t / ti) ** 1.2
-                g.root.location = (1.9, 2.6, .08 + z)
-                g.pose(arm_side=2.9, legs=(.1, -.1), mouth=2.4, squash=1.1)
+                ob.location = (0, 0, -50)
             else:
-                g.root.location = (1.9, 2.6, -.05)
                 k = t - ti
-                g.pose(arm_side=.3 + 2.4 * (k > 1.0), squash=.7 + .3 * smooth(k / .5), mouth=1.4)
-            sz = 0 if t < ti else 5.5
-            self.crater.scale = (max(sz, .001), max(sz, .001), .06)
-            self.rubble.scale = (1, 1, 0.001 if t < ti else 1)
-            for ob, a, sp in self.dust:
-                if t < ti:
-                    ob.location = (0, 0, -50)
-                else:
-                    k = t - ti
-                    r = 2 + 9 * sp * (1 - math.exp(-k * 3))
-                    ob.location = (1.9 + math.cos(a) * r, 2.6 + math.sin(a) * r * .7, .4 + 2.2 * sp * k * math.exp(-k))
-                    s = (.5 + .9 * k) * sp * max(0, 1 - k / 2.5)
-                    ob.scale = (s, s, s * .7)
-            sh = .6 * math.exp(-(t - ti) * 5) if t > ti else 0
-            self.cam.location = (-7.5 + self.rng.uniform(-sh, sh), 0.2, 2.4 + self.rng.uniform(-sh, sh))
-            self.tgt.location = (1.9, 2.6, .8 + (6 if t < ti else 0) * (1 - t / ti))
-            return
-        if kind in ("apex_sky", "apex_plane"):
-            h = b["h"]
-            tm = D * .55
-            k = 6.0 / tm ** 2
-            z = h - k * (t - tm) ** 2
-            g.root.location = (0, 0, z)
-            g.root.rotation_euler = (.2 * math.sin(t * 2), 0, .6 + .2 * t)
-            if kind == "apex_plane":
-                # rising slowly past the cockpit, waving
-                z = h + 1.5 * (t / D - .5)
-                g.root.location = (19.0, -5.0, h - 2.3 + 0.9 * t / D)
-                g.root.rotation_euler = (0, 0, -.25)
-                g.pose(arm_side=2.6 + .35 * math.sin(t * 12), arm_fwd_l=0, mouth=1.6 + .4 * math.sin(t * 9))
-                self.plane.location = (0, 0, h - 1.0)
-                self.cam.location = (27, -15.5, h + .2)
-                self.tgt.location = (17.5, -2, h - .3)
-                return
-            if b["n"] == 12:
-                g.pose(arm_side=2.4, arm_fwd=.6, mouth=2 if t < 1.3 else 1.2)
+                r = 2 + 9 * sp * (1 - math.exp(-k * 3))
+                ob.location = (1.9 + math.cos(a) * r, 2.6 + math.sin(a) * r * .7, .4 + 2.2 * sp * k * math.exp(-k))
+                s = (.5 + .9 * k) * sp * max(0, 1 - k / 2.5)
+                ob.scale = (s, s, s * .7)
+        self.hoop["piv"].rotation_euler = (0, .08 * math.sin((t - ti) * 14) * math.exp(-(t - ti) * 2) if t > ti else 0, 0)
+        self.friend.pose(arm_side=2.7 if t > ti else .2, mouth=2.3 if t > ti else 1, eyes=1.6 if t > ti else 1, brow=1,
+                         lean=-.25 if t > ti else 0)
+        sh = shake(t, ti, .45, 4)
+        if t < 1.25:
+            u = smooth(t / ti)
+            self.cam_set(Vector((-9.5, -1.5, 1.3)) + Vector(sh), Vector((1.9, 2.6, 26 * (1 - u) + 1.0)), 24, (1.9, 2.6, 1.5))
+        else:
+            k = t - 1.25
+            self.cam_set(Vector((-2.2 + .2 * k, .7, 1.5)) + Vector(sh) * .3, Vector((1.9, 2.6, .5)), 30, (1.9, 2.6, .6))
+
+    def setup_reveal_sky(self):
+        self.guy()
+        self.new_cam(28, 4)
+
+    def upd_reveal_sky(self, t):
+        g = self.g
+        z = self.apex(t, 1.2)
+        g.root.location = (1.9, 2.6, z)
+        if t < 1.35:
+            g.pose(arm_side=.2, arm_fwd=.2, arm_fwd_l=2.0, head_tilt=.35, mouth=talk(t, .25, 1.3, 1.2, 2.2), smile=1, eyes=1.35,
+                   brow=.8, look=(0, -.6))
+        else:
+            g.pose(arm_side=1.4 + .2 * math.sin(t * 6), legs=(.2, -.2), smile=.8, eyes=1.1)
+        face = Vector((1.9, 2.6, z + 1.95))
+        yaw0 = math.atan2(-math.cos(-1.3), math.sin(-1.3))
+        u = smooth((t - 1.2) / 1.6)
+        d = 1.5 * (55 / 1.5) ** u
+        pos = orbit(face, d, yaw0 - .1 + .5 * u, .02 + .3 * u)
+        self.cam_set(Vector(pos) + Vector(wob(t, .015)), face + Vector((0, 0, -.12 * d * u)), 28, face)
+
+    def setup_boom(self):
+        self.guy(rotz=facing(-1.5, 1.1))
+        self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=facing(1.5, -1.1))
+        vm = glass_mat("vapor", (1, 1, 1), .45)
+        ring = [(math.cos(a), math.sin(a), 0, .35, .35, .3) for a in [k / 32 * 6.283 for k in range(32)]]
+        self.ring = box_mesh("ring", ring, vm, loc=(1.9, 2.6, .3), bevel=.1)
+        self.vcone = cone("vcone", .1, 1.6, 2.6, vm, 16)
+        self.trail = cone("vtrail", .8, .8, 1.0, glass_mat("trailv", (1, 1, 1), .75), 12)
+        dm = mat("dust", srgb("#cfc8b8"), 1.0)
+        self.dust = [box_mesh(f"bd{k}", [(0, 0, 0, 1, 1, 1)], dm) for k in range(18)]
+        self.new_cam(26, 3.2)
+
+    def upd_boom(self, t):
+        g, f, tl = self.g, self.friend, .7
+        if t < tl:
+            c = smooth(t / tl)
+            g.root.location = GUYPOS
+            g.pose(arm_side=.12 - .6 * c, arm_fwd=-.7 * c, squash=1 - .25 * c, lean=.15 * c, eyes=.7, brow_ang=-.45, brow=-.3,
+                   mouth=.8)
+            g.body.location = (.02 * math.sin(t * 80) * c, 0, 0)
+        else:
+            g.root.location = (1.9, 2.6, 343 * (t - tl))
+        k = t - tl
+        self.ring.scale = (0.001,) * 3 if k < 0 else (1.2 + 26 * k, 1.2 + 26 * k, 1 + 2 * k)
+        self.ring.location = (1.9, 2.6, .3 + .4 * max(0, k))
+        self.vcone.location = (1.9, 2.6, 1.0) if 0 <= k < .12 else (0, 0, -99)
+        self.vcone.rotation_euler = (math.pi, 0, 0)
+        if k >= 0:
+            L = min(400, 343 * k)
+            self.trail.location = (1.9, 2.6, L / 2)
+            self.trail.scale = (1 + 2 * k, 1 + 2 * k, L)
+        else:
+            self.trail.location = (0, 0, -99)
+        for i, d in enumerate(self.dust):
+            a = i / len(self.dust) * 6.283
+            if k < 0:
+                d.location = (0, 0, -50)
             else:
-                g.pose(**flail(t, .6))
-            self.cam.location = (-4.5, -7.0, h + 2.6)
-            self.tgt.location = (0, 0, h - .4)
-            if hasattr(self, "vapor"):
-                on = t < .9
-                self.vapor.location = (0, 0, z - 1.0) if on else (0, 0, -100)
-                sc = 1 + 1.5 * t
-                self.vapor.scale = (sc, sc, 1)
-                self.vapor.rotation_euler = (math.pi, 0, 0)
-            if hasattr(self, "fire"):
-                for i, f in enumerate(self.fire):
-                    f.parent = g.legs[i]
-                    f.location = (0, 0, -1.25)
-                    f.rotation_euler = (math.pi, 0, 0)
-                    f.scale = (1, 1, 1 + .4 * math.sin(t * 40 + i))
-            return
-        if kind.startswith("space"):
-            tm = D * .55
-            k = 4.0 / tm ** 2
-            z = -k * (t - tm) ** 2
-            g.root.location = (0, 0, z)
-            g.root.rotation_euler = (.25 * math.sin(t * .9), .2 * math.sin(t * .7), .7 + .15 * t)
-            n = b["n"]
-            if n == 22:
-                g.pose(arm_side=.3, arm_fwd=1.6, arm_fwd_l=1.1, legs=(.2, -.1), mouth=1.4 if int(t * 6) % 2 else 1)
-            elif n == 23:
-                g.pose(arm_side=.15, arm_fwd=1.5, arm_fwd_l=1.5, legs=(.1, .1), head_tilt=.2)
-            elif n == 26:
-                g.pose(arm_side=.4, arm_fwd=2.6, legs=(.1, -.1), mouth=1)
-            elif n >= 24:
-                g.pose(arm_side=1.2, arm_fwd=.3, legs=(.25, -.25), mouth=1)
+                r = 1 + 7 * (1 - math.exp(-k * 2.5))
+                d.location = (1.9 + math.cos(a) * r, 2.6 + math.sin(a) * r, .3 + .8 * k)
+                s = (.6 + 1.2 * k) * max(0, 1 - k / 2.2)
+                d.scale = (s, s, s * .6)
+        blown = smooth(k / .25) if k > 0 else 0
+        f.root.location = (0.4 - 1.7 * blown, 3.7 + .25 * blown, .08)
+        f.pose(arm_side=.15 + 2.6 * blown, arm_fwd=.3, lean=-.9 * blown, mouth=1 + 1.4 * blown, eyes=1 + .7 * blown, brow=blown,
+               head_tilt=-.3 * blown, squash=1)
+        sh = shake(t, tl, .25, 3)
+        if k < 0:
+            pos = Vector((-3.2 + .4 * t, .3, 1.35)) + Vector(wob(t, .01))
+            self.cam_set(pos, Vector((1.3, 3.0, 1.55)), 26, (1.9, 2.6, 1.5))
+        else:
+            u = smooth(k / .7)
+            pos = Vector((-2.92 - .8 * u, .3 - .4 * u, 1.35 - .6 * u)) + Vector(sh)
+            self.cam_set(pos, Vector((1.3 + 6 * u, 3.0 - .5 * u, 1.55 + 50 * u)), 26 - 6 * u, (1.9, 2.6, 30))
+
+    def setup_night(self):
+        self.friend = Char("fr", FRIEND, (1.5, -1.0, -.6), rotz=0.0)
+        self.pizza = box_mesh("pizza", [(2.5, -1.0, .2, .7, .7, .08)], mat("pizzabox", srgb("#e9dcc0"), .8))
+        box_mesh("pizzalogo", [(2.5, -1.0, .245, .3, .3, .01)], mat("pizzared", srgb("#d64545"), .6))
+        self.moonl = ico("skymoon", 40, emit_mat("moonglow", srgb("#f2efe2"), 3), 3, (-300, 700, 520))
+        self.new_cam(30, 3.2)
+
+    def upd_night(self, t):
+        f = self.friend
+        look = t > 1.95
+        f.pose(arm_fwd=1.0, arm_fwd_l=1.0, arm_side=-.1, legs=(-1.3, -1.25), lean=.35, head_tilt=-.55 if look else .25,
+               mouth=talk(t, .5, 1.85, .8, 1.5), eyes=.7 if not look else 1.0, brow_ang=.35, brow=.2)
+        u = smooth(t / 2.7)
+        self.cam_set((-.6 + .3 * u, -6.0 + .6 * u, .65), (2.0, -.6, 2.3 + .2 * u), 24, (1.5, -1.0, 1.2))
+
+    def setup_epilogue(self):
+        self.friend = Char("fr", FRIEND, (0.9, 3.0, -.38), rotz=facing(-.35, -1))
+        sets.folding_chair((0.9, 3.0, 0), facing(-.35, -1))
+        self.ball = basketball("eball")
+        self.fire = cone("efire", .2, .02, 1.6, emit_mat("efirem", srgb("#ff6a1a"), 4), 8)
+        self.new_cam(26, 3.2)
+        self.cuts = [2.8]
+
+    def upd_epilogue(self, t):
+        f, b = self.friend, self.ball
+        T = 2.0
+        rx, ry, rz = RIM
+        foot = Vector((0.75, 2.4, .2))
+        if t < T + .18:
+            z = rz + 55 * (T - t) if t < T else rz - 10 * (t - T)
+            b.location = (rx, ry, z)
+            self.fire.location = (rx, ry, z + 1.0) if t < T else (0, 0, -99)
+        else:
+            self.fire.location = (0, 0, -99)
+            k = t - (T + .18)
+            if k < .5:
+                p0 = Vector((rx, ry, .2)); p1 = Vector((rx - .9, ry - .2, .2))
+                p = p0.lerp(p1, k / .5); p.z = .2 + 1.6 * (k / .5) * (1 - k / .5)
+            elif k < .85:
+                kk = (k - .5) / .35
+                p0 = Vector((rx - .9, ry - .2, .2)); p = p0.lerp(foot, kk); p.z = .2 + .5 * kk * (1 - kk)
             else:
-                g.pose(**flail(t, .35))
-            self.cam.location = (-4.4, -6.8, 2.0)
-            self.tgt.location = (0, 0, -0.1)
-            if hasattr(self, "iss"):
-                self.iss.location = (22 - 6 * t, 55, -14 + 2 * t)
-                self.iss.rotation_euler = (.3, .1, .4)
-            if hasattr(self, "sats"):
-                self.sats[0].location = (8 - 5 * t, 14, 2 - t)
-                self.sats[1].location = (-14 + 4 * t, 40, -6)
-                for s_ in self.sats: s_.rotation_euler = (.2 * t, .5, .3 * t)
-            return
-        if kind == "moon_land":
-            ti = 1.6
-            if t < ti:
-                z = 25 * (1 - t / ti) ** 1.5
-                g.pose(arm_side=2.7, legs=(.2, -.2), mouth=2.2, squash=1.05)
-            else:
-                z = 0
-                k = t - ti
-                g.pose(arm_side=.4 + 1.3 * math.exp(-k * 2), squash=.75 + .25 * smooth(k / .7), mouth=1.4 if 2.5 < t < 4.0 and int(t * 7) % 2 else 1)
-            g.root.location = (0, 0, .1 + z)
-            for ob, a, sp in self.dust:
-                if t < ti:
-                    ob.location = (0, 0, -50)
-                else:
-                    k = t - ti
-                    r = .6 + 5 * sp * (1 - math.exp(-k * 1.5))
-                    ob.location = (math.cos(a) * r, math.sin(a) * r, .15 + 1.6 * sp * k * math.exp(-k * 1.2))
-                    s = .18 * sp * max(0, 1 - k / 3)
-                    ob.scale = (s, s, s)
-            self.cam.location = (-2.8, -6.5, 1.0)
-            self.tgt.location = (0, 0, 2.2 + max(0, 6 * (1 - t / ti)))
-            return
-        if kind == "moon_jump":
-            t0 = 2.6
-            if t < 2.0:
-                g.pose(arm_side=.2, mouth=1.5 if .4 < t < 1.9 and int(t * 7) % 2 else 1)
-                z = 0
-            elif t < t0:
-                c = smooth((t - 2.0) / .6)
-                g.pose(arm_side=.2 - .5 * c, arm_fwd=-.6 * c, squash=1 - .2 * c)
-                z = 0
+                p = foot
+            b.location = p
+        b.rotation_euler = (t * 7, t * 3, 0)
+        net = self.hoop["net"]
+        if T - .02 < t < T + .6:
+            k = t - T
+            net.scale = (1 - .12 * math.sin(k * 25) * math.exp(-k * 5), 1, 1 + .25 * math.exp(-k * 6))
+        else:
+            net.scale = (1, 1, 1)
+        awake = t > 2.95
+        f.pose(arm_side=.35, arm_fwd=.15, legs=(-1.45, -1.35), lean=-.25 if not awake else .05,
+               head_tilt=-.45 if not awake else (.35 if t < 3.5 else .05), eyes=.08 if not awake else (1.4 if t < 3.5 else .75),
+               mouth=1.7 if not awake else talk(t, 3.6, 4.3, .9, 1.4), brow=.6 if 2.95 < t < 3.5 else 0, brow_ang=-.25 if t > 3.5 else 0,
+               look=(0, -.7) if 2.95 < t < 3.5 else (0, 0), smile=.3 if t > 3.6 else 0)
+        if t < 2.8:
+            u = smooth(t / 2.8)
+            self.cam_set((-0.9 + .3 * u, -1.6, .6), (2.3, 2.7, 2.6 + .3 * u), 26, (rx, ry, 2.4))
+        else:
+            k = t - 2.8
+            face = Vector((0.9, 3.0, 1.55))
+            fd = Vector((-.35, -1, 0)).normalized()
+            pos = face + fd * (2.0 - .3 * smooth(k / 2)) + Vector((-fd.y, fd.x, 0)) * .5 + Vector((0, 0, -.25))
+            self.cam_set(pos, face.lerp(foot, .25), 32, face)
+
+    # ------------------------------------------------------------ SKY SHOTS
+    def setup_paraglider(self):
+        self.guy((0, 0, 0), rotz=math.pi / 2)
+        self.pgl, self.pilot = paraglider("pgl", (0, 0, 0))
+        self.new_cam(28, 5.6)
+
+    def upd_paraglider(self, t):
+        h = self.b["h"]
+        y = -3.0 * t
+        gl = Vector((2.3, y, h - 1.0))
+        self.pgl.location = gl
+        self.pgl.rotation_euler = (.05 * math.sin(t * 2), 0, 0)
+        z = h - 1.3 + 1.3 * smooth(t / 1.2)
+        self.g.root.location = (0, y - .3, z)
+        self.g.pose(arm_side=.3, arm_side_l=2.4 + .3 * math.sin(t * 11) if t > .9 else .3, smile=.8, eyes=1.0, brow=.5,
+                    head_turn=-.3, legs=(.15, -.1))
+        self.pilot.pose(arm_fwd=2.6, arm_fwd_l=2.6, arm_side=.25, legs=(-1.4, -1.3), head_turn=-1.1 if t > .6 else 0, eyes=1.7 if t > .6 else 1,
+                        mouth=2.1 if t > .75 else 1, brow=1.1 if t > .6 else 0)
+        c = Vector((1.1, y, h + .2))
+        pos = orbit(c, 8.5, -1.95 + .2 * t, .02)
+        self.cam_set(Vector(pos) + Vector(wob(t, .03)), c + Vector((0, 0, .6)), 28, c)
+
+    def setup_skydivers(self):
+        self.guy((0, 0, 0), rotz=-.5)
+        self.divers = []
+        for k, col in enumerate((DIVER1, DIVER2)):
+            d = Char(f"dv{k}", col, style="diver"); d.goggles()
+            self.divers.append(d)
+        self.new_cam(26, 5.6)
+
+    def upd_skydivers(self, t):
+        h = self.b["h"]
+        z = h - .6 * (t - 1.1) ** 2
+        self.g.root.location = (0, 0, z)
+        look_up = t < 1.5
+        self.g.pose(arm_side=.4, arm_side_l=2.3 + .3 * math.sin(t * 12) if .8 < t < 1.5 else .5, head_tilt=-.5 if look_up else 0,
+                    eyes=1.1, smile=.7, brow=.4, legs=(.1, -.1), head_turn=0 if look_up else .4)
+        for k, d in enumerate(self.divers):
+            dz = z + 9 + 4 * k - 8.5 * t
+            d.root.location = (1.4 + 1.6 * k, 1.0 + 1.5 * k, dz)
+            d.root.rotation_euler = (math.pi / 2, 0, 2.5 - .3 * k)
+            d.pose(arm_side=1.3, arm_fwd=.6, legs=(.5, .5), head_tilt=-.7 + (.9 if (k == 0 and dz < z + 3) else 0),
+                   head_turn=(-.7 if (k == 0 and dz < z + 3) else 0), eyes=1.7 if (k == 0 and dz < z + 3) else 1, mouth=2.2 if k == 0 else 1.4)
+        c = Vector((0, 0, z + 1.6))
+        self.cam_set(c + Vector((-2.6, -3.4, -1.0)) + Vector(wob(t, .03)), c + Vector((.5, .5, .7)), 26, c)
+
+    def setup_plane(self):
+        h = self.b["h"]
+        self.plane = sets.airliner((0, 0, h))
+        self.pilot = Char("pilot", PILOT, (18.3, -0.75, h - 1.33), rotz=math.pi / 2, style="pilot")
+        self.pilot.cap(); self.pilot.headset()
+        self.guy((16.0, -4.4, h), rotz=facing(1.6, 1))
+        self.new_cam(45, 3.5)
+
+    def upd_plane(self, t):
+        h = self.b["h"]
+        z = h - 3.6 + 3.6 * smooth((t - .9) / 1.1) + .15 * math.sin(t * 2)
+        self.g.root.location = (16.0, -4.4, z)
+        self.g.pose(arm_side=.3, arm_side_l=2.5 + .35 * math.sin(t * 12), smile=1, eyes=1.1, brow=.6, legs=(.15, -.15), head_turn=.1)
+        look = t > .25
+        self.pilot.pose(arm_fwd=1.2, arm_fwd_l=.9, arm_side=.1, legs=(-1.45, -1.45), head_turn=-1.35 if look else 0,
+                        mouth=talk(t, .35, 3.1, 1.0, 1.7), eyes=1.15, brow=.3 if t < 1.8 else .8, brow_ang=0)
+        u = smooth((t - 1.4) / 1.6)
+        pos = Vector((18.5, -3.55, h + .72)).lerp(Vector((12.6, -12.5, h + 1.6)), u)
+        tgt = Vector((18.3, -.75, h + .6)).lerp(Vector((16.6, -2.4, h + .4)), u)
+        foc = Vector((18.3, -.75, h + .6)) if u < .5 else Vector((16.0, -4.4, z + 1.9))
+        self.cam_set(pos + Vector(wob(t, .02)), tgt, lerp(45, 30, u), foc)
+
+    def setup_balloon(self):
+        self.guy((0, 0, 0), rotz=facing(1, .3))
+        self.bal, self.balb = balloon("bal", (0, 0, 0))
+        sm = mat("shred", srgb("#f4efe6"), .5)
+        self.shreds = [box_mesh(f"sh{k}", [(0, 0, 0, .6, .4, .05)], sm) for k in range(14)]
+        self.new_cam(28, 5.6)
+
+    def upd_balloon(self, t):
+        h = self.b["h"]
+        z = h - .5 * (t - 1.2) ** 2
+        g = self.g
+        g.root.location = (0, 0, z)
+        pop = 1.0
+        bc = Vector((2.2, 1.0, h + 3.4))
+        if t < pop:
+            g.pose(arm_side=.3, arm_fwd_l=1.4 * smooth((t - .4) / .5), arm_side_l=.3, eyes=1.0, mouth=1.0, smile=.4, brow=.2, look=(.7, .3))
+            self.bal.location = bc
+            for s in self.shreds: s.location = (0, 0, -99)
+        else:
+            k = t - pop
+            g.pose(arm_side=1.6, arm_side_l=1.6, squash=1.05, eyes=1.6, mouth=2.2, brow=1.1, look=(.7, .3))
+            self.bal.location = (0, 0, -999)
+            for i, s in enumerate(self.shreds):
+                a = i * 2.4; e = (i % 5 - 2) * .3
+                dirv = Vector((math.cos(a), math.sin(a), e)).normalized()
+                s.location = bc + dirv * (3.2 + 9 * (1 - math.exp(-k * 4))) + Vector((0, 0, -2 * k * k))
+                s.rotation_euler = (k * 9 + i, k * 7, i)
+        c = Vector((1.0, .5, h + 2.2))
+        self.cam_set(Vector(orbit(c, 12.5, -2.3 + .15 * t, -.05)) + Vector(shake(t, pop, .15, 6)), c, 28, Vector((0, 0, z + 1.9)))
+
+    def setup_fire(self):
+        self.guy((0, 0, 0), rotz=-.6)
+        fm = emit_mat("fire", srgb("#ff5a0a"), 4)
+        fm2 = emit_mat("fire2", srgb("#ffb020"), 5)
+        self.fire = []
+        for i in range(2):
+            for k, (r1, d, m) in enumerate([(.2, .9, fm), (.12, .55, fm2)]):
+                c = cone(f"fire{i}{k}", r1, .02, d, m, 7)
+                c.parent = self.g.legs[i]
+                c.location = (0, -.05, -1.35 - .1 * k)
+                c.rotation_euler = (math.pi, 0, 0)
+                self.fire.append(c)
+        self.flame_light = point("flamel", (0, 0, 0), 120, (1, .5, .15), .3)
+        self.new_cam(35, 3.2)
+
+    def upd_fire(self, t):
+        h = self.b["h"]
+        z = h - .8 * (t - 1.0) ** 2
+        g = self.g
+        g.root.location = (0, 0, z)
+        notice = t > .95
+        g.pose(arm_side=.6 + (1.4 if notice else 0), legs=(.25 * math.sin(t * 9), -.25 * math.sin(t * 9)), head_tilt=.55 if notice else 0,
+               eyes=1.75 if notice else 1.0, mouth=2.3 if notice else 1.0, brow=1.2 if notice else 0, look=(0, -1) if notice else (0, 0),
+               brow_ang=.3 if notice else 0)
+        for i, c in enumerate(self.fire):
+            c.scale = (1, 1, 1 + .35 * math.sin(t * 40 + i * 1.7))
+        self.flame_light.location = (0, 0, z - .3)
+        u = smooth((t - .55) / .8)
+        feet = Vector((0, 0, z + .1)); face = Vector((0, 0, z + 1.9))
+        pos = (feet + Vector((-1.3, -1.25, .15))).lerp(face + Vector((-1.6, -1.6, -.15)), u)
+        self.cam_set(pos + Vector(wob(t, .02)), feet.lerp(face + Vector((0, 0, -.25)), u), 35, feet.lerp(face, u))
+
+    # ------------------------------------------------------------ SPACE SHOTS
+    def float_z(self, t, tm, k=2.0):
+        return -k / (self.b["dur"] * .55) ** 2 * (t - tm) ** 2
+
+    def face_away_from_earth(self):
+        d = self.edir
+        return facing(-d.x, -d.y)
+
+    def setup_reveal_space(self):
+        self.guy((0, 0, 0), rotz=self.face_away_from_earth())
+        self.new_cam(28, 4)
+
+    def upd_reveal_space(self, t):
+        g = self.g
+        z = self.float_z(t, 1.3)
+        g.root.location = (0, 0, z)
+        g.root.rotation_euler = (.15 * math.sin(t), 0, self.face_away_from_earth())
+        g.pose(arm_side=1.2, arm_fwd=.3, legs=(.2, -.2), eyes=1.35, mouth=1.6, brow=.6, look=(.5 * math.sin(t * 2), .2))
+        face = Vector((0, 0, z + 1.9))
+        e = self.edir
+        side = e.cross(Vector((0, 0, 1))).normalized()
+        u = smooth((t - .5) / 1.9)
+        dist = 1.5 * (34 / 1.5) ** u
+        fwd = Vector((-e.x, -e.y, 0)).normalized()
+        dirc = (fwd * (1 - u) + (side * .95 + e * .12) * u).normalized()
+        pos = face + dirc * dist
+        self.cam_set(pos, face - e * (dist * .14 * u), 28, face)
+
+    def setup_space(self):
+        self.guy((0, 0, 0), rotz=0)
+        self.new_cam(35, 5.6)
+
+    def upd_space(self, t):
+        g = self.g
+        g.root.location = (0, 0, self.float_z(t, .7))
+        g.root.rotation_euler = (.6 * t, .2, .7)
+        g.pose(arm_side=1.7, arm_fwd=.2, legs=(.4, -.3), eyes=1.0, smile=.7)
+        c = Vector((0, 0, 1.0))
+        e = self.edir
+        side = e.cross(Vector((0, 0, 1))).normalized()
+        pos = c + side * 6.0 + e * 1.6 + Vector((0, 0, 0)) + side.cross(e) * (.6 * t)
+        self.cam_set(pos, c + e * 1.2, 30, c)
+
+    def setup_iss(self):
+        self.astro = Char("astro", ASTRO, (0, 0, 0), rotz=facing(1.2, 4.4), style="astro")
+        self.astro.helmet()
+        self.wrench = box_mesh("wrench", [(0, 0, 0, .06, .4, .04), (0, -.2, 0, .14, .06, .04)], mat("wrenchm", srgb("#9aa0a6"), .3, metal=.8))
+        self.station = sets.iss((-4, 40, -12))
+        self.station.rotation_euler = (.2, .1, .5)
+        self.guy((1.2, 4.4, 0), rotz=facing(-1, -4))
+        self.new_cam(30, 4)
+
+    def upd_iss(self, t):
+        a, g = self.astro, self.g
+        surprised = t > 1.0
+        a.root.location = (0, 0, .05 * math.sin(t))
+        a.pose(arm_fwd=1.0 if not surprised else .4, arm_fwd_l=.8, arm_side=.25 + (1.0 if surprised else 0), legs=(.15, -.1),
+               head_turn=0, eyes=1.0 if not surprised else 1.7, mouth=talk(t, .4, 2.1, 1.0, 1.8), brow=1.0 if surprised else 0)
+        if t < 1.15:
+            self.wrench.parent = a.arms[0]; self.wrench.location = (0, -.12, -.82); self.wrench.rotation_euler = (0, 0, 0)
+        else:
+            k = t - 1.15
+            self.wrench.parent = a.root
+            self.wrench.location = (-.55 - .5 * k, -.4 - .3 * k, 1.0 + .7 * k)
+            self.wrench.rotation_euler = (k * 3, k * 5, k * 2)
+        z = -3.2 + 5.2 * smooth(t / 3.1)
+        g.root.location = (1.2, 4.4, z)
+        g.root.rotation_euler = (.1 * math.sin(t), 0, facing(-1, -4))
+        g.pose(arm_side=.4, arm_side_l=2.4 + .35 * math.sin(t * 11), smile=1, eyes=1.1, brow=.5, legs=(.2, -.15))
+        pos = Vector((4.5, -2.5, 1.8)) + Vector(wob(t, .02))
+        self.cam_set(pos, Vector((1.06, 1.13, 1.4 + .1 * z)), 24, Vector((.6, 2.2, 1.9)))
+
+    def setup_snack(self):
+        self.guy((0, 0, 0), rotz=self.face_away_from_earth())
+        self.chips = box_mesh("chips", [(0, 0, 0, .3, .12, .4)], mat("chipsb", srgb("#e8302a"), .35), self.g.arms[1], loc=(0, -.12, -.82))
+        box_mesh("chipslogo", [(0, -.065, .02, .18, .01, .14)], mat("chipsy", srgb("#f2c230"), .4), self.chips)
+        cm = mat("crumb", srgb("#f2c230"), .6)
+        self.crumbs = [box_mesh(f"cr{k}", [(0, 0, 0, .05, .04, .02)], cm) for k in range(14)]
+        self.new_cam(32, 3.2)
+
+    def upd_snack(self, t):
+        g = self.g
+        rz = self.face_away_from_earth()
+        g.root.location = (0, 0, 0)
+        g.root.rotation_euler = (0, 0, rz)
+        chew = int(t * 7) % 2
+        g.pose(arm_fwd_l=1.9 if (t % .8) < .35 else 1.3, arm_side=.4, mouth=1.4 if chew else .8, eyes=.75, smile=.6, brow=.3,
+               legs=(.15, -.1), head_tilt=.08)
+        face = Vector((0, 0, 1.9))
+        fd = Vector((math.sin(rz), -math.cos(rz), 0))
+        for k, c in enumerate(self.crumbs):
+            a = k * 2.1 + t * .6
+            c.location = face + fd * .45 + Vector((.35 * math.cos(a), .35 * math.sin(a), .25 * math.sin(a * 1.3 + k)))
+            c.rotation_euler = (t * 3 + k, t * 2, k)
+        pos = face + fd * 1.5 + Vector((-fd.y, fd.x, 0)) * (.5 - .3 * t / 1.8) + Vector((0, 0, -.1))
+        self.cam_set(pos, face + Vector((0, 0, -.2)), 32, face)
+
+    def setup_bored(self):
+        self.guy((0, 0, 0), rotz=self.face_away_from_earth(), ball=False)
+        self.ball = basketball("fball")
+        self.new_cam(30, 4)
+
+    def upd_bored(self, t):
+        g = self.g
+        rz = self.face_away_from_earth()
+        g.root.rotation_euler = (0, 0, rz)
+        g.root.location = (0, 0, 0)
+        glance = t > 1.0
+        g.pose(arm_fwd=3.0, arm_fwd_l=3.0, arm_side=-.25, lean=-1.15, legs=(-.15, .12), eyes=.5 if not glance else .55,
+               mouth=.7, brow=-.3, head_tilt=-.2 if not glance else .2, look=(0, 0) if not glance else (.9, -.2))
+        self.ball.location = (1.0 * math.cos(t * .8), .8 * math.sin(t * .8), 1.6 + .2 * math.sin(t))
+        self.ball.rotation_euler = (t, t * .6, 0)
+        c = Vector((0, 0, 1.1))
+        d = -self.edir
+        self.cam_set(Vector(orbit(c, 4.6, math.atan2(d.y, d.x) - .9 + .2 * t, .45)), c, 30, c)
+
+    def setup_selfie(self):
+        self.guy((0, 0, 0), rotz=self.face_away_from_earth(), ball=False)
+        self.phone = box_mesh("phone", [(0, 0, 0, .09, .03, .18)], mat("phone", srgb("#111111"), .2), self.g.arms[0], loc=(0, -.1, -.8))
+        self.ball = basketball("fball")
+        self.ball.parent = self.g.arms[1]; self.ball.location = (0, -.04, -.95)
+        self.new_cam(22, 4)
+
+    def upd_selfie(self, t):
+        g = self.g
+        rz = self.face_away_from_earth()
+        g.root.rotation_euler = (0, 0, rz)
+        snap = 1.1
+        g.pose(arm_fwd=1.55, arm_side=.35, arm_side_l=2.5, arm_fwd_l=.4, smile=1.2 if t < snap + .3 else .6, mouth=1.4 if t < snap + .2 else 1.0,
+               eyes=1.15 if t < snap + .2 else .8, brow=.7 if t < snap + .2 else 0, head_turn=-.15)
+        face = Vector((0, 0, 1.9))
+        fd = Vector((math.sin(rz), -math.cos(rz), 0))
+        side = Vector((-fd.y, fd.x, 0))
+        pos = face + fd * 1.15 + side * .38 + Vector((0, 0, .32))
+        self.cam_set(pos + Vector(wob(t, .01)), face + Vector((0, 0, -.1)) - side * .15, 22, face)
+
+    def setup_call(self):
+        self.guy((0, 0, 0), rotz=self.face_away_from_earth(), ball=False)
+        self.phone = box_mesh("phone", [(0, 0, 0, .1, .03, .2)], mat("phone", srgb("#111111"), .2), self.g.arms[1], loc=(0, -.12, -.8))
+        box_mesh("phonescr", [(0, -.017, 0, .085, .005, .18)], emit_mat("phonescr", srgb("#7ee08a"), 3), self.phone)
+        point("screenglow", (0, 0, 0), 4, (.6, 1, .7), .05).parent = self.phone
+        self.new_cam(34, 3.2)
+
+    def upd_call(self, t):
+        g = self.g
+        rz = self.face_away_from_earth()
+        g.root.rotation_euler = (0, 0, rz)
+        at_phone = t < 1.15
+        g.pose(arm_fwd_l=1.25, arm_side_l=-.2, arm_fwd=1.0 if .8 < t < 1.1 else .2, arm_side=-.1 if .8 < t < 1.1 else .3,
+               head_tilt=.4 if at_phone else 0, look=(0, -.8) if at_phone else (0, 0), eyes=.8 if not at_phone else 1.0,
+               brow=-.3 if not at_phone else .2, mouth=.8, legs=(.12, -.1))
+        face = Vector((0, 0, 1.9))
+        fd = Vector((math.sin(rz), -math.cos(rz), 0))
+        pos = face + fd * 2.0 + Vector((-fd.y, fd.x, 0)) * .7 + Vector((0, 0, -.35))
+        self.cam_set(pos + Vector(wob(t, .01)), face + Vector((0, 0, -.6)), 32, face)
+
+    def setup_sats(self):
+        self.guy((0, 0, 0), rotz=0)
+        self.sat = sets.satellite("sat", (0, 0, 0))
+        self.sat2 = sets.satellite("sat2", (0, 0, 0))
+        self.new_cam(28, 5.6)
+
+    def upd_sats(self, t):
+        g = self.g
+        g.root.location = (0, 0, self.float_z(t, .9))
+        g.root.rotation_euler = (0, 0, -.6 + .2 * t)
+        g.pose(arm_side=.3, arm_fwd_l=1.6 if .5 < t < 1.3 else .3, arm_side_l=.2, head_turn=-.7, eyes=1.2, brow=.5, mouth=1.2, look=(-.8, 0))
+        self.sat.location = (-1.6 + 2.6 * t, 4.0, 2.4)
+        self.sat.rotation_euler = (.3, .2 * t, .8 + .2 * t)
+        self.sat2.location = (-30 + 10 * t, 50, -10)
+        c = Vector((-.3, 0, 1.2))
+        self.cam_set(Vector(orbit(c, 6.0, -2.1, .15)), c, 28, Vector((0, 0, 1.9)))
+
+    def setup_moon_near(self):
+        h = self.b["h"]
+        md = 384400e3 - h
+        mr = 1737e3 / md * 6000 * 5
+        self.moon = sets.moon_sphere(mr * 2, (0.45 * 6000, 0.85 * 6000, 0.12 * 6000))
+        self.mdir = Vector((.45, .85, .12)).normalized()
+        self.guy((0, 0, 0), rotz=facing(self.mdir.x, self.mdir.y))
+        self.new_cam(30, 4)
+
+    def upd_moon_near(self, t):
+        g = self.g
+        n = self.b["n"]
+        md = self.mdir
+        rz = facing(md.x, md.y)
+        g.root.location = (0, 0, 0)
+        if n == 30:
+            g.root.rotation_euler = (1.15, 0, rz)
+            g.pose(arm_fwd=3.0, arm_fwd_l=2.2, arm_side=.15, legs=(.2, .2), eyes=.85, brow_ang=-.4, smile=.6, head_tilt=-1.0)
+            c = Vector((0, 0, 1.2))
+            pos = c - md * 4.0 + Vector((-md.y, md.x, 0)) * 1.5 + Vector((0, 0, .8))
+            self.cam_set(pos + Vector(wob(t, .03)), c + md * 12, 30, c)
+        else:
+            g.root.rotation_euler = (0, 0, rz)
+            g.pose(arm_side=1.0, legs=(.2, -.15), eyes=1.4, mouth=1.6, brow=.8, head_tilt=-.25)
+            g.pose(arm_side=1.0, legs=(.2, -.15), eyes=1.4, mouth=1.6, brow=.8, head_tilt=-.1, head_turn=.9 if t > .9 else 0)
+            face = Vector((0, 0, 1.9))
+            side = Vector((-md.y, md.x, 0)).normalized()
+            u = smooth(t / 1.8)
+            pos = face - md * (3.6 - .8 * u) + side * 1.3 + Vector((0, 0, .35))
+            self.cam_set(pos, face + md * 7, 30, face)
+
+    # ------------------------------------------------------------ NEWS / MOON
+    def setup_news(self):
+        img = os.environ.get("NEWS_IMG")
+        self.anchor = sets.news_studio(img)
+        self.new_cam(50, 2.8)
+
+    def upd_news(self, t):
+        a = self.anchor
+        a.pose(arm_fwd=.9, arm_fwd_l=.9, arm_side=-.15, mouth=talk(t, .3, 2.7, 1.0, 1.6),
+               brow=.5 if 1.3 < t < 2.0 else .1, eyes=blink(t) if t < 1.3 else 1.15, head_tilt=.05, head_turn=.08 * math.sin(t))
+        u = smooth(t / 3.0)
+        self.cam_set((.3 - .1 * u, -4.5 + .6 * u, 2.05), (.55, .1, 1.88), 45, (0, .1, 1.95))
+
+    def moon_env(self):
+        world_gradient((0, 0, 0), (0, 0, 0), 1.0, stars=True)
+        sun((-0.8, -0.5, 0.35), 5.5, (1, 1, 1), 1.0)
+        fill = bpy.data.lights.new("fill", "SUN"); fill.energy = .35; fill.color = (.6, .7, 1)
+        fo = bpy.data.objects.new("fill", fill); bpy.context.scene.collection.objects.link(fo)
+        fo.rotation_euler = Euler((math.radians(-50), 0, math.radians(200)))
+        sets.moon_surface(self.rng)
+        self.EPOS = Vector((13000, 40000, 16000))
+        self.earth = sets.earth(6000, tuple(self.EPOS))
+        self.earth.rotation_euler = (.3, .2, 2.0)
+        dm = mat("mdust", srgb("#a9a6a0"), 1.0)
+        self.dust = [(box_mesh(f"md{k}", [(0, 0, 0, 1, 1, 1)], dm), k / 30 * 6.283, self.rng.uniform(.6, 1.3)) for k in range(30)]
+
+    def moon_dust(self, t, t0, spread=5.0):
+        for ob, a, sp in self.dust:
+            if t < t0:
+                ob.location = (0, 0, -50)
             else:
                 k = t - t0
-                z = 60 * k * k + 12 * k
-                g.pose(arm_side=2.9, squash=1.15, legs=(.1, -.1))
-            g.root.location = (0, 0, .1 + z)
-            for ob, a, sp in self.dust:
-                if t < t0:
-                    ob.location = (0, 0, -50)
-                else:
-                    k = t - t0
-                    r = .6 + 4 * sp * (1 - math.exp(-k * 1.5))
-                    ob.location = (math.cos(a) * r, math.sin(a) * r, .15 + 1.4 * sp * k * math.exp(-k * 1.2))
-                    s = .16 * sp * max(0, 1 - k / 2.8)
-                    ob.scale = (s, s, s)
-            self.cam.location = (-2.6, -6.0, 1.1)
-            self.tgt.location = (0, 0, 2.2 + min(z, 3) * .5)
-            return
+                r = .6 + spread * sp * (1 - math.exp(-k * 1.5))
+                ob.location = (math.cos(a) * r, math.sin(a) * r, .15 + 1.6 * sp * k * math.exp(-k * 1.2))
+                s = .18 * sp * max(0, 1 - k / 3)
+                ob.scale = (s, s, s)
+
+    def setup_moon_land(self):
+        self.moon_env()
+        sets.flag((2.4, 1.6, -.1))
+        box_mesh("rover_hint", [(-7, 9, .4, 2.4, 1.6, .5)], mat("roverg", srgb("#c9a24a"), .3, metal=.7), bevel=.05)
+        self.guy((0, 0, 0), rotz=facing(-.4, -1))
+        self.new_cam(30, 4)
+
+    def upd_moon_land(self, t):
+        g, ti = self.g, 1.6
+        if t < ti:
+            z = 25 * (1 - t / ti) ** 1.5
+            g.pose(arm_side=2.7, legs=(.2, -.2), mouth=2.2, eyes=1.6, brow=1, squash=1.05)
+        else:
+            z = 0
+            k = t - ti
+            look_flag = 1.9 < t < 2.4
+            g.pose(arm_side=.4 + 1.3 * math.exp(-k * 2), arm_fwd=.9 if t > 2.4 else 0, squash=.75 + .25 * smooth(k / .7),
+                   mouth=talk(t, 2.4, 3.9, 1.0, 1.5), head_turn=.9 if look_flag else 0, eyes=1.3 if look_flag else 1.0,
+                   brow=.6 if look_flag else .3, smile=.3)
+        g.root.location = (0, 0, .1 + z)
+        self.moon_dust(t, ti)
+        u = smooth(t / 4.4)
+        self.cam_set((-2.6 + .5 * u, -6.6 + 1.2 * u, .9 + .1 * u), (0.5, 0, 2.2 + max(0, 6 * (1 - t / ti))), 30, (0, 0, 1.6))
+
+    def setup_moon_throw(self):
+        self.moon_env()
+        e = (self.EPOS - Vector((0, 0, 2))).normalized()
+        self.edir_m = e
+        self.guy((0, 0, 0), rotz=facing(e.x, e.y), ball=False)
+        self.ball = basketball("mball")
+        self.cuts = []
+        self.new_cam(32, 5.6)
+
+    def upd_moon_throw(self, t):
+        g, e = self.g, self.edir_m
+        rz = facing(e.x, e.y)
+        rel = 2.5
+        if t < 2.0:
+            g.pose(arm_side=.2, mouth=talk(t, .35, 2.0, 1.0, 1.6), head_turn=-.5, smile=.5, eyes=.9, brow=.3, head_tilt=-.25)
+        elif t < rel:
+            k = (t - 2.0) / .5
+            af = -1.2 * smooth(k / .6) if k < .6 else lerp(-1.2, 2.8, smooth((k - .6) / .4))
+            g.pose(arm_fwd=af, arm_side=.2, lean=.15 * k, head_tilt=-.35, eyes=.85, brow_ang=-.3)
+        elif t < 3.0:
+            g.pose(arm_fwd=2.8, arm_side=.2, lean=.2, head_tilt=-.35, eyes=1.0, smile=.6)
+        elif t < 3.45:
+            c = smooth((t - 3.0) / .45)
+            g.pose(arm_side=.2 - .5 * c, arm_fwd=-.6 * c, squash=1 - .25 * c, lean=.1 * c, head_tilt=-.4)
+        else:
+            g.pose(arm_side=2.9, squash=1.15, head_tilt=-.4, eyes=1.1)
+        z = 0 if t < 3.45 else 18 * (t - 3.45) ** 2 + 9 * (t - 3.45)
+        g.root.location = (0, 0, .1 + z)
+        g.root.rotation_euler = (0, 0, rz)
+        hand = Vector((0, 0, 2.9))
+        if t < rel:
+            self.ball.parent = g.arms[0]; self.ball.location = (0, -.04, -.95)
+        else:
+            self.ball.parent = None
+            k = t - rel
+            self.ball.location = hand + e * (30 * k + 60 * k * k) + Vector((0, 0, 4 * k))
+        self.ball.rotation_euler = (t * 6, 0, 0)
+        self.moon_dust(t, 3.45, 4)
+        side = Vector((-e.y, e.x, 0))
+        base = Vector((0, 0, 1.6)) - Vector((e.x, e.y, 0)).normalized() * 4.6 + side * 2.0 + Vector((0, 0, .9))
+        tgt = Vector((0, 0, 1.7)) + e * 7
+        self.cam_set(base + Vector(wob(t, .015)), tgt + Vector((0, 0, 1.2 * smooth((t - 3.4) / 1.2))), 32, Vector((0, 0, 1.9)))
+
+
+# ---------------------------------------------------------------- motion blur
+TRS = ("location", "rotation_euler", "scale")
+
+def snapshot():
+    return {ob.name: (tuple(ob.location), tuple(ob.rotation_euler), tuple(ob.scale), ob.parent.name if ob.parent else None)
+            for ob in bpy.data.objects}
+
+
+def keyframe_motion(prev, animated):
+    """Keyframe objects that moved between prev (frame 0) and their current state (frame 1)."""
+    now = snapshot()
+    for name in list(animated):
+        ob = bpy.data.objects[name]
+        if ob.animation_data: ob.animation_data_clear()
+    animated.clear()
+    for name, cur in now.items():
+        p = prev.get(name)
+        if p is None or p == cur or p[3] != cur[3]:
+            continue
+        ob = bpy.data.objects[name]
+        for attr, pv in zip(TRS, p[:3]):
+            setattr(ob, attr, pv)
+            ob.keyframe_insert(attr, frame=0)
+        for attr, cv in zip(TRS, cur[:3]):
+            setattr(ob, attr, cv)
+            ob.keyframe_insert(attr, frame=1)
+        animated.add(name)
 
 
 def main():
@@ -914,28 +1081,49 @@ def main():
     ap.add_argument("--beat", type=int, required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--still", type=float, default=None)
-    ap.add_argument("--res", type=int, default=720)
-    ap.add_argument("--samples", type=int, default=12)
-    ap.add_argument("--start", type=int, default=0, help="skip frames already rendered below this local index")
+    ap.add_argument("--res", type=int, default=540)
+    ap.add_argument("--samples", type=int, default=10)
+    ap.add_argument("--noblur", action="store_true")
     a = ap.parse_args(sys.argv[1:])
-    s = reset()
+    s = lib.reset()
     s.cycles.samples = a.samples
     s.cycles.adaptive_threshold = 0.02
     s.render.resolution_x = a.res
     s.render.resolution_y = int(a.res * 16 / 9)
+    blur = not a.noblur
+    if blur:
+        s.render.use_motion_blur = True
+        s.render.motion_blur_shutter = .5
+        try:
+            s.render.motion_blur_position = "END"
+        except Exception:
+            s.cycles.motion_blur_position = "END"
     b = BEATS[a.beat]
     rng = random.Random(1000 + a.beat)
     shot = Shot(b, rng)
     shot.setup()
+    upd = getattr(shot, "upd_" + shot.kind)
     nfr = round(b["dur"] * FPS)
     g0 = round(b["start"] * FPS)
-    frames = [int(a.still * (nfr - 1))] if a.still is not None else range(a.start, nfr)
+    frames = [int(a.still * (nfr - 1))] if a.still is not None else range(nfr)
+    animated = set()
     for i in frames:
-        shot.update(i / FPS)
-        bpy.context.view_layer.update()
-        s.render.filepath = a.out if a.still is not None else os.path.join(a.out, f"{g0 + i:05d}.png")
-        if a.still is None and os.path.exists(s.render.filepath):
+        t = i / FPS
+        path = a.out if a.still is not None else os.path.join(a.out, f"{g0 + i:05d}.png")
+        if a.still is None and os.path.exists(path):
             continue
+        tp = t - 1 / FPS
+        cut = any(tp < c <= t for c in shot.cuts) or tp < 0
+        if blur:
+            upd(t if cut else tp)
+            prev = snapshot()
+            upd(t)
+            keyframe_motion(prev, animated)
+            s.frame_set(1)
+        else:
+            upd(t)
+        bpy.context.view_layer.update()
+        s.render.filepath = path
         bpy.ops.render.render(write_still=True)
 
 
