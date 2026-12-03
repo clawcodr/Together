@@ -113,7 +113,7 @@ class Shot:
                 lib.HAZE = (srgb("#f3c9a8"), 40, 450, .55)
             else:
                 lib.HAZE = (srgb("#e6e9ec"), 35, 420, .55)
-            self.hoop = sets.build_street(rng, mode, peds=k not in ("night", "epilogue"))
+            self.hoop = sets.build_street(rng, mode, peds=k not in ("night", "epilogue"), city=k in HIGH or k == "filming")
             if k in HIGH:
                 sets.ground_far()
             if k == "reveal_sky":

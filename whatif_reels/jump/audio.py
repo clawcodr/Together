@@ -154,7 +154,7 @@ def crunch(dur=.12):
 def shatter():
     n = int(1.2 * SR); t = np.arange(n) / SR
     s = bp(rng.standard_normal(n), 3000, 11000) * (rng.random(n) < .08) * np.exp(-t * 3)
-    return s * 4 + sum(tone(f, 1.0, 7, amp=.15) for f in (2600, 3900, 5100))
+    return s * 4 + sum(tone(f, 1.2, 7, amp=.15) for f in (2600, 3900, 5100))
 
 
 def car_alarm(dur):
@@ -208,7 +208,7 @@ def sting():
     for k, ch in enumerate([(392, 494, 587), (440, 554, 659), (523, 659, 784)]):
         s = int(k * .18 * SR)
         for f in ch:
-            x = tone(f, 1.4 - k * .18, 2.5, (1, 2, 3, 4), .25) + tone(f / 2, 1.2, 3, (1, 2), .2)
+            x = tone(f, 1.4 - k * .18, 2.5, (1, 2, 3, 4), .25) + tone(f / 2, 1.4 - k * .18, 3, (1, 2), .2)
             out[s:s + len(x)] += x[: len(out) - s]
     out[:int(.5 * SR)] += lp(rng.standard_normal(int(.5 * SR)), 300) * np.exp(-np.arange(int(.5 * SR)) / SR * 8) * 2
     return out

@@ -117,7 +117,10 @@ def call_ui(d, lt):
     rr = 46 if not pressed else 54
     d.ellipse([W / 2 - 170 - rr, y0 + 225 - rr, W / 2 - 170 + rr, y0 + 225 + rr], fill=(235, 64, 52, A))
     d.ellipse([W / 2 + 170 - 46, y0 + 225 - 46, W / 2 + 170 + 46, y0 + 225 + 46], fill=(52, 199, 89, A))
-    d.text((W / 2 - 197, y0 + 196), "\u2715", font=F["callname"], fill=(255, 255, 255, A))
+    cx, cy = W / 2 - 170, y0 + 225
+    for sx in (1, -1):
+        d.line([(cx - 16, cy - 16 * sx), (cx + 16, cy + 16 * sx)], fill=(255, 255, 255, A), width=7)
+    d.line([(W / 2 + 170 - 14, y0 + 225), (W / 2 + 170 - 3, y0 + 237), (W / 2 + 170 + 17, y0 + 211)], fill=(255, 255, 255, A), width=7)
 
 
 def nav_ui(d, lt):
@@ -197,8 +200,8 @@ def overlay(img, t, lines):
             ea = ease((lt - 4.3) / .3)
             st = "JUMP #33 ON MY PAGE"
             pw = d.textlength(st, font=F["endsm"]) + 44
-            d.rounded_rectangle([(W - pw) / 2, 560, (W + pw) / 2, 626], 14, fill=YELLOW + (int(255 * ea),))
-            d.text(((W - pw) / 2 + 22, 573), st, font=F["endsm"], fill=(20, 20, 20, int(255 * ea)))
+            d.rounded_rectangle([(W - pw) / 2, 250, (W + pw) / 2, 316], 14, fill=YELLOW + (int(255 * ea),))
+            d.text(((W - pw) / 2 + 22, 263), st, font=F["endsm"], fill=(20, 20, 20, int(255 * ea)))
     elif b["n"] is None:
         a = ease(lt / .35)
         y = 250 + int(30 * (1 - a))
