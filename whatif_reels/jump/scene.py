@@ -27,13 +27,37 @@ def reset():
     s.render.image_settings.file_format = "PNG"
     try:
         s.view_settings.view_transform = "AgX"
-        try: s.view_settings.look = "AgX - Punchy"
-        except Exception: s.view_settings.look = "Punchy"
+        s.view_settings.look = "None"
+        s.view_settings.exposure = 0.1
     except Exception:
         pass
     return s
 
 MATS = {}
+HAZE = None   # (rgb, start_m, end_m, max_fac) - atmospheric perspective baked into every material
+
+def add_haze(m):
+    if not HAZE:
+        return
+    col, start, end, mx = HAZE
+    nt = m.node_tree
+    out = nt.nodes.get("Material Output")
+    src = out.inputs["Surface"].links[0].from_socket
+    cd = nt.nodes.new("ShaderNodeCameraData")
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = start
+    mr.inputs["From Max"].default_value = end
+    mr.inputs["To Max"].default_value = mx
+    nt.links.new(cd.outputs["View Distance"], mr.inputs["Value"])
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*col, 1)
+    em.inputs["Strength"].default_value = 1.0
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(mr.outputs["Result"], mix.inputs[0])
+    nt.links.new(src, mix.inputs[1])
+    nt.links.new(em.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+
 def mat(name, color, rough=0.75, emit=0.0, alpha=1.0, metal=0.0):
     if name in MATS:
         return MATS[name]
@@ -48,6 +72,7 @@ def mat(name, color, rough=0.75, emit=0.0, alpha=1.0, metal=0.0):
         p.inputs["Emission Strength"].default_value = emit
     if alpha < 1:
         p.inputs["Alpha"].default_value = alpha
+    add_haze(m)
     MATS[name] = m
     return m
 
@@ -57,7 +82,7 @@ def srgb(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     return tuple(((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c)
 
-def box_mesh(name, boxes, material, parent=None, loc=(0, 0, 0)):
+def box_mesh(name, boxes, material, parent=None, loc=(0, 0, 0), bevel=0.0):
     """boxes: list of (cx,cy,cz,sx,sy,sz) -> one flat-shaded mesh object."""
     verts, faces = [], []
     for (cx, cy, cz, sx, sy, sz) in boxes:
@@ -76,6 +101,11 @@ def box_mesh(name, boxes, material, parent=None, loc=(0, 0, 0)):
     ob.location = loc
     if parent:
         ob.parent = parent
+    if bevel:
+        bv = ob.modifiers.new("bevel", "BEVEL")
+        bv.width = bevel
+        bv.segments = 2
+        bv.limit_method = "ANGLE"
     return ob
 
 def empty(name, loc=(0, 0, 0), parent=None):
@@ -159,6 +189,11 @@ def world_gradient(horizon, zenith, strength=1.0, stars=False):
     nt.links.new(bg.outputs[0], out.inputs[0])
     return w
 
+def dof(cam, target, fstop):
+    cam.data.dof.use_dof = True
+    cam.data.dof.focus_object = target
+    cam.data.dof.aperture_fstop = fstop
+
 def camera(lens=28):
     cd = bpy.data.cameras.new("cam")
     cd.lens = lens
@@ -175,44 +210,58 @@ def camera(lens=28):
     return cam, tgt
 
 # ---------------------------------------------------------------- characters
-GUY = dict(skin=srgb("#e8b58c"), shirt=srgb("#f2b705"), pants=srgb("#2b3a67"), hair=srgb("#2a1a10"),
-           shoes=srgb("#f4f4f4"), accent=srgb("#1d1d1d"))
+GUY = dict(skin=srgb("#e8b58c"), shirt=srgb("#f2b705"), pants=srgb("#3d5a8a"), hair=srgb("#2a1a10"),
+           shoes=srgb("#f4f4f4"), accent=srgb("#f4f4f4"))
 FRIEND = dict(skin=srgb("#6b4128"), shirt=srgb("#1f9d6b"), pants=srgb("#3a3a3a"), hair=srgb("#111111"),
               shoes=srgb("#d64545"), accent=srgb("#ffffff"))
 
 class Char:
     def __init__(self, tag, c, loc=(0, 0, 0), rotz=0.0):
         M = lambda k, col, **kw: mat(f"{tag}_{k}", col, **kw)
+        dark = lambda col, f=.72: tuple(x * f for x in col)
+        BV = .018
         self.root = empty(f"{tag}_root", loc)
         self.root.rotation_euler = (0, 0, rotz)
         self.body = empty(f"{tag}_body", (0, 0, 0), self.root)
-        box_mesh(f"{tag}_torso", [(0, 0, 1.22, .56, .32, .66)], M("shirt", c["shirt"]), self.body)
-        box_mesh(f"{tag}_strings", [(.08, -.165, 1.36, .035, .012, .2), (-.08, -.165, 1.36, .035, .012, .2),
-                                    (0, -.165, 1.02, .3, .012, .1)], M("acc", c["accent"]), self.body)
-        self.neck = empty(f"{tag}_neck", (0, 0, 1.55), self.body)
-        box_mesh(f"{tag}_head", [(0, 0, .27, .46, .44, .46)], M("skin", c["skin"]), self.neck)
-        box_mesh(f"{tag}_hair", [(0, .02, .53, .5, .5, .14), (0, .14, .36, .5, .24, .32), (-.2, -.16, .44, .12, .14, .12)],
-                 M("hair", c["hair"]), self.neck)
-        box_mesh(f"{tag}_eyes", [(.1, -.225, .3, .1, .02, .1), (-.1, -.225, .3, .1, .02, .1)],
-                 mat("eye_white", (.95, .95, .95)), self.neck)
-        self.pupils = box_mesh(f"{tag}_pupils", [(.11, -.236, .29, .05, .02, .06), (-.09, -.236, .29, .05, .02, .06)],
-                               mat("pupil", (.01, .01, .01)), self.neck)
-        box_mesh(f"{tag}_brows", [(.1, -.236, .39, .12, .02, .03), (-.1, -.236, .39, .12, .02, .03)],
-                 M("hair", c["hair"]), self.neck)
-        box_mesh(f"{tag}_nose", [(0, -.25, .22, .07, .06, .1)], M("skin", c["skin"]), self.neck)
-        self.mouth = box_mesh(f"{tag}_mouth", [(0, 0, 0, .14, .02, .04)], mat("mouth", srgb("#5a1a1a")), self.neck,
-                              loc=(0, -.226, .11))
+        shirt, shirt_d = M("shirt", c["shirt"]), M("shirt_d", dark(c["shirt"]))
+        skin, skin_d = M("skin", c["skin"]), M("skin_d", dark(c["skin"], .85))
+        hair = M("hair", c["hair"], rough=.6)
+        box_mesh(f"{tag}_torso", [(0, 0, 1.22, .58, .34, .68)], shirt, self.body, bevel=BV)
+        box_mesh(f"{tag}_pouch", [(0, -.175, 1.04, .36, .03, .2), (0, 0, .9, .6, .36, .08)], shirt_d, self.body, bevel=.008)
+        box_mesh(f"{tag}_hood", [(0, .06, 1.585, .54, .34, .1), (0, .19, 1.45, .44, .06, .26)], shirt_d, self.body, bevel=BV)
+        box_mesh(f"{tag}_strings", [(.085, -.18, 1.38, .03, .015, .22), (-.085, -.18, 1.38, .03, .015, .22)],
+                 M("acc", c["accent"]), self.body)
+        box_mesh(f"{tag}_aglets", [(.085, -.18, 1.25, .04, .02, .05), (-.085, -.18, 1.25, .04, .02, .05)],
+                 mat("aglet", srgb("#9aa0a6"), .3, metal=.6), self.body)
+        self.neck = empty(f"{tag}_neck", (0, 0, 1.58), self.body)
+        box_mesh(f"{tag}_neckb", [(0, 0, .02, .2, .2, .12)], skin_d, self.neck)
+        box_mesh(f"{tag}_head", [(0, 0, .3, .52, .48, .52)], skin, self.neck, bevel=.025)
+        box_mesh(f"{tag}_ears", [(.285, .02, .29, .06, .12, .15), (-.285, .02, .29, .06, .12, .15)], skin_d, self.neck, bevel=.01)
+        box_mesh(f"{tag}_hair", [(0, .03, .6, .56, .54, .14), (0, .17, .42, .56, .24, .38), (-.08, -.235, .52, .42, .08, .12),
+                                 (.25, -.05, .43, .08, .3, .2), (-.25, -.05, .43, .08, .3, .2)], hair, self.neck, bevel=.015)
+        box_mesh(f"{tag}_eyes", [(.11, -.243, .31, .12, .02, .12), (-.11, -.243, .31, .12, .02, .12)],
+                 mat("eye_white", (.92, .92, .9), .3), self.neck)
+        self.pupils = box_mesh(f"{tag}_pupils", [(.115, -.252, .3, .075, .02, .09), (-.105, -.252, .3, .075, .02, .09)],
+                               mat("pupil", (.008, .008, .01), .2), self.neck)
+        box_mesh(f"{tag}_glint", [(.132, -.262, .325, .025, .01, .03), (-.088, -.262, .325, .025, .01, .03)],
+                 mat("glint", (1, 1, 1), .2, emit=1.5), self.neck)
+        box_mesh(f"{tag}_brows", [(.11, -.25, .42, .15, .03, .045), (-.11, -.25, .42, .15, .03, .045)], hair, self.neck)
+        box_mesh(f"{tag}_nose", [(0, -.275, .23, .09, .08, .13)], skin_d, self.neck, bevel=.01)
+        self.mouth = box_mesh(f"{tag}_mouth", [(0, 0, 0, .16, .02, .045)], mat("mouth", srgb("#4a1414"), .5), self.neck,
+                              loc=(0, -.243, .12))
         self.arms = []
         for side in (1, -1):
-            sh = empty(f"{tag}_sh{side}", (side * .37, 0, 1.49), self.body)
-            box_mesh(f"{tag}_arm{side}", [(0, 0, -.3, .17, .18, .62)], M("shirt", c["shirt"]), sh)
-            box_mesh(f"{tag}_hand{side}", [(0, 0, -.67, .15, .16, .14)], M("skin", c["skin"]), sh)
+            sh = empty(f"{tag}_sh{side}", (side * .38, 0, 1.5), self.body)
+            box_mesh(f"{tag}_arm{side}", [(0, 0, -.28, .18, .2, .6)], shirt, sh, bevel=BV)
+            box_mesh(f"{tag}_cuff{side}", [(0, 0, -.6, .19, .21, .08)], shirt_d, sh, bevel=.01)
+            box_mesh(f"{tag}_hand{side}", [(0, 0, -.71, .15, .17, .15)], skin, sh, bevel=.015)
             self.arms.append(sh)
         self.legs = []
         for side in (1, -1):
-            hp = empty(f"{tag}_hip{side}", (side * .14, 0, .9), self.body)
-            box_mesh(f"{tag}_leg{side}", [(0, 0, -.42, .23, .25, .84)], M("pants", c["pants"]), hp)
-            self.shoes = box_mesh(f"{tag}_shoe{side}", [(0, -.04, -.86, .25, .34, .12)], M("shoes", c["shoes"]), hp)
+            hp = empty(f"{tag}_hip{side}", (side * .145, 0, .9), self.body)
+            box_mesh(f"{tag}_leg{side}", [(0, 0, -.41, .25, .27, .82)], M("pants", c["pants"]), hp, bevel=BV)
+            box_mesh(f"{tag}_shoe{side}", [(0, -.05, -.85, .27, .38, .13)], M("shoes", c["shoes"]), hp, bevel=.02)
+            box_mesh(f"{tag}_sole{side}", [(0, -.05, -.915, .28, .39, .03)], mat("sole", srgb("#8a8f96")), hp)
             self.legs.append(hp)
         self.prop = None
 
@@ -229,57 +278,84 @@ class Char:
         self.neck.rotation_euler = (head_tilt, 0, 0)
 
 # ---------------------------------------------------------------- environments
-def build_street(rng):
-    world_gradient(srgb("#cfe3f5"), srgb("#5b9be0"), 1.0)
-    sun((-0.5, -0.9, 0.8), 4.2)
-    asphalt, side, line = mat("asphalt", srgb("#3b3d45")), mat("sidewalk", srgb("#b9b4aa")), mat("line", srgb("#f0d35a"))
-    box_mesh("ground", [(0, 0, -.05, 400, 400, .1)], mat("grass", srgb("#6f9a52")))
-    box_mesh("road", [(0, -5.5, -.02, 400, 8, .1)], asphalt)
-    box_mesh("roadlines", [(x, -5.5, .035, 2.2, .18, .02) for x in range(-200, 200, 5)], line)
-    box_mesh("walk", [(0, 2, 0, 400, 7, .14), (0, -11, 0, 400, 3, .14)], side)
-    # basketball hoop
-    box_mesh("pole", [(2.6, 3.6, 1.6, .16, .16, 3.4)], mat("pole", srgb("#2e2e33"), .4, metal=.6))
-    box_mesh("board", [(1.6, 3.4, 3.55, 1.8, .06, 1.1)], mat("board", srgb("#f4f4f4")))
-    box_mesh("boardline", [(1.6, 3.36, 3.35, .6, .02, .45)], mat("boardred", srgb("#d64545")))
-    rim = []
-    for k in range(12):
-        a = k / 12 * 2 * math.pi
-        rim.append((1.6 + .26 * math.cos(a), 3.05 + .26 * math.sin(a), 3.05, .1, .1, .04))
-    box_mesh("rim", rim, mat("rim", srgb("#ff6a1a"), .4))
-    box_mesh("support", [(2.2, 3.5, 3.4, 1.0, .1, .1)], mat("pole", (0, 0, 0)))
-    # street buildings (behind, along +Y) with windows
-    facades = ["#e7d3b0", "#b5523b", "#7fb3a8", "#d9d4cc", "#c98f5c", "#8e9ab5"]
-    x = -60.0
-    win_boxes, idx = [], 0
-    neighbor_window = None
-    while x < 60:
-        w = rng.uniform(8, 13); hgt = rng.choice([9, 12, 14, 18, 22, 26])
-        if -6 < x < 2:
-            hgt = 14
-        col = mat(f"fac{idx % len(facades)}", srgb(facades[idx % len(facades)]))
-        box_mesh(f"bld{idx}", [(x + w / 2, 11, hgt / 2, w - .3, 12, hgt), (x + w / 2, 11, hgt + .25, w, 12.4, .5)], col)
-        for fz in range(1, int(hgt / 3.2)):
-            for wx in range(int(w / 2.6)):
-                cx = x + 1.4 + wx * 2.6
-                if cx > x + w - 1: break
-                win_boxes.append((cx, 4.95, fz * 3.2 + .6, 1.3, .12, 1.7))
-                if fz == 1 and neighbor_window is None and -5 < cx < -2:
-                    neighbor_window = (cx, 4.95, fz * 3.2 + .6)
+PEDS = [dict(skin=srgb(s), shirt=srgb(sh), pants=srgb(p), hair=srgb(h), shoes=srgb("#eeeeee"), accent=srgb("#ffffff"))
+        for s, sh, p, h in [("#f1c6a8", "#3b6fd1", "#2b2b2b", "#5a3a1a"), ("#8d5a3b", "#c2410c", "#d6d3cc", "#111111"),
+                            ("#e0ac85", "#7c3aed", "#374151", "#1a1a1a"), ("#5c3a24", "#e5e7eb", "#1e3a8a", "#0a0a0a"),
+                            ("#f3d2b8", "#16a34a", "#6b7280", "#a16207")]]
+
+def street_row(rng, y_face, side, x0=-90, x1=260, prefix="r"):
+    """A row of buildings whose facade sits at y=y_face, facing toward the street (side=+1: faces -Y)."""
+    facades = ["#efe2c6", "#c0573f", "#86bdb1", "#e3ddd3", "#d3995f", "#9aa6c2", "#f4f1ea", "#b8664a"]
+    awn = ["#d64545", "#1f7a5c", "#2b59c3", "#e0a21b", "#7c3aed"]
+    win, shop, awnings, trims = [], [], [], []
+    x, idx, spots = x0, 0, []
+    while x < x1:
+        w = rng.uniform(9, 15); hgt = rng.choice([10, 13, 16, 19, 24, 30, 38])
+        col = mat(f"{prefix}fac{idx % len(facades)}", srgb(facades[idx % len(facades)]))
+        depth = 14
+        cy = y_face + side * depth / 2
+        box_mesh(f"{prefix}b{idx}", [(x + w / 2, cy, hgt / 2, w - .25, depth, hgt)], col)
+        trims.append((x + w / 2, cy, hgt + .3, w, depth + .5, .6))
+        fy = y_face - side * .06
+        # ground-floor shopfront + awning
+        shop.append((x + w / 2, fy, 1.7, w - 1.6, .12, 2.6))
+        awnings.append(((x + w / 2, y_face - side * .9, 3.4, w - 1.2, 1.8, .18), awn[idx % len(awn)]))
+        for fz in range(1, int(hgt / 3.3)):
+            for wx in range(int((w - 1) / 2.4)):
+                cx = x + 1.5 + wx * 2.4
+                win.append((cx, fy, fz * 3.3 + 1.3, 1.2, .14, 1.7))
+                if fz == 1: spots.append((cx, fy, fz * 3.3 + 1.3))
         x += w; idx += 1
-    box_mesh("windows", win_boxes, mat("glass", srgb("#2c4a6e"), .15, metal=.2))
-    # trees + streetlights
-    for tx in (-14, -8, 9, 15, 24):
-        box_mesh(f"trunk{tx}", [(tx, 3.4, 1.2, .3, .3, 2.4)], mat("trunk", srgb("#6b4a2b")))
-        box_mesh(f"leaf{tx}", [(tx, 3.4, 3.1, 2.2, 2.2, 1.8), (tx + .3, 3.2, 4.1, 1.4, 1.4, 1.0)], mat("leaf", srgb("#4f8f3a")))
-    for lx in (-18, 6, 30):
-        box_mesh(f"lamp{lx}", [(lx, -1, 2.5, .14, .14, 5), (lx, -1.6, 5, .14, 1.2, .14), (lx, -2.2, 4.9, .4, .3, .14)],
+    box_mesh(f"{prefix}win", win, mat("glass", srgb("#35577d"), .08, metal=.3))
+    box_mesh(f"{prefix}shop", shop, mat("shopglass", srgb("#ffd9a0"), .2, emit=1.2))
+    box_mesh(f"{prefix}trim", trims, mat("trim", srgb("#5d6066")))
+    for k, (bx, colr) in enumerate(awnings):
+        box_mesh(f"{prefix}awn{k}", [bx], mat(f"awn{colr}", srgb(colr), .6), bevel=.03)
+    return spots
+
+def build_street(rng):
+    world_gradient(srgb("#f3efe6"), srgb("#6aa4e6"), 1.25)
+    sun((-0.35, -0.75, 0.55), 5.5, (1, .9, .78), 2.0)
+    asphalt, side, line = mat("asphalt", srgb("#34363d"), .9), mat("sidewalk", srgb("#c9c4ba")), mat("line", srgb("#f0d35a"))
+    box_mesh("ground", [(80, 0, -.05, 600, 400, .1)], mat("asphalt2", srgb("#3b3d45")))
+    box_mesh("road", [(80, -5.5, -.02, 600, 9, .1)], asphalt)
+    box_mesh("roadlines", [(x, -5.5, .035, 2.4, .16, .02) for x in range(-100, 300, 6)], line)
+    box_mesh("walk", [(80, 2.0, 0, 600, 7, .16), (80, -12.6, 0, 600, 5.2, .16)], side)
+    box_mesh("curb", [(80, -1.45, .02, 600, .25, .22), (80, -10.0, .02, 600, .25, .22)], mat("curb", srgb("#9c978e")))
+    # hoop facing the camera (camera looks down +X)
+    box_mesh("pole", [(4.2, 2.6, 1.7, .16, .16, 3.6)], mat("pole", srgb("#2e2e33"), .4, metal=.6), bevel=.02)
+    box_mesh("support", [(3.7, 2.6, 3.4, 1.0, .1, .1)], mat("pole", (0, 0, 0)))
+    box_mesh("board", [(3.25, 2.6, 3.55, .06, 1.8, 1.1)], mat("board", srgb("#f7f7f7"), .3), bevel=.02)
+    box_mesh("boardline", [(3.21, 2.6, 3.35, .02, .6, .45)], mat("boardred", srgb("#d64545")))
+    rim = [(2.95 + .26 * math.cos(a), 2.6 + .26 * math.sin(a), 3.05, .1, .1, .04)
+           for a in [k / 12 * 2 * math.pi for k in range(12)]]
+    box_mesh("rim", rim, mat("rim", srgb("#ff6a1a"), .4))
+    spots = street_row(rng, 5.5, 1, prefix="n")
+    street_row(rng, -15.2, -1, prefix="s")
+    for tx in range(-40, 200, 14):
+        for ty in (-1.0, -10.4):
+            if ty == -1.0 and -34 < tx < 0: continue
+            box_mesh(f"trunk{tx}{ty}", [(tx, ty, 1.3, .3, .3, 2.6)], mat("trunk", srgb("#6b4a2b")))
+            box_mesh(f"leaf{tx}{ty}", [(tx, ty, 3.4, 2.6, 2.6, 2.0), (tx + .3, ty - .2, 4.5, 1.7, 1.7, 1.1),
+                                       (tx - .5, ty + .4, 3.0, 1.4, 1.4, 1.2)], mat("leaf", srgb("#5aa83f"), .8), bevel=.05)
+    carcols = ["#3a78d8", "#e5e7eb", "#d64545", "#111827", "#f2b705", "#6b7280"]
+    for k, cx in enumerate(range(-30, 220, 11)):
+        if rng.random() < .3: continue
+        cy = -2.6 if k % 2 else -8.8
+        cc = carcols[k % len(carcols)]
+        box_mesh(f"car{k}", [(cx, cy, .7, 4.3, 1.9, .8), (cx - .2, cy, 1.4, 2.5, 1.75, .7)], mat(f"car{cc}", srgb(cc), .25), bevel=.08)
+        box_mesh(f"carg{k}", [(cx - .2, cy, 1.42, 2.52, 1.77, .5)], mat("carglass", srgb("#1b2533"), .05))
+        box_mesh(f"carw{k}", [(cx - 1.4, cy + .95, .35, .7, .25, .7), (cx + 1.4, cy + .95, .35, .7, .25, .7),
+                              (cx - 1.4, cy - .95, .35, .7, .25, .7), (cx + 1.4, cy - .95, .35, .7, .25, .7)], mat("tire", srgb("#151515")))
+    for lx in range(-20, 200, 22):
+        box_mesh(f"lamp{lx}", [(lx, -1.1, 2.8, .14, .14, 5.6), (lx, -1.7, 5.6, .14, 1.2, .14), (lx, -2.3, 5.5, .45, .35, .14)],
                  mat("pole", (0, 0, 0)))
-    # parked car
-    box_mesh("car", [(-7, -3.6, .65, 4.2, 1.9, .8), (-7.2, -3.6, 1.35, 2.4, 1.7, .7)], mat("car", srgb("#3a78d8"), .3))
-    box_mesh("carglass", [(-7.2, -3.6, 1.38, 2.42, 1.72, .5)], mat("glass", (0, 0, 0)))
-    box_mesh("wheels", [(-8.4, -2.65, .35, .7, .3, .7), (-5.6, -2.65, .35, .7, .3, .7), (-8.4, -4.55, .35, .7, .3, .7),
-                        (-5.6, -4.55, .35, .7, .3, .7)], mat("tire", srgb("#151515")))
-    return neighbor_window
+    # pedestrians down the sidewalk
+    for k, px in enumerate([14, 21, 29, 38, 52]):
+        p = Char(f"ped{k}", PEDS[k % len(PEDS)], (px, rng.uniform(1.0, 4.0), .08), rotz=rng.choice([1.57, -1.57, 3.0]))
+        p.pose(arm_side=.1, arm_fwd=rng.uniform(-.3, .3))
+    nw = [s for s in spots if 6 < s[0] < 11]
+    return nw[0] if nw else None
 
 def build_city(rng, extent=700, near_clear=60):
     """Big low-poly city around origin (for overhead shots)."""
@@ -511,37 +587,43 @@ class Shot:
         b, rng = self.b, self.rng
         kind = b["shot"]
         self.kind = kind
+        global HAZE
         if kind in ("intro", "street", "crater"):
+            HAZE = (srgb("#e6e9ec"), 35, 380, .55)
             self.nwin = build_street(rng)
-            build_city(rng, 360, 70)
-            self.guy = Char("guy", GUY, (.9, 2.2, .07))
-            self.friend = Char("fr", FRIEND, (-1.6, 1.0, .07), rotz=-0.5)
-            self.cam, self.tgt = camera(26)
+            self.guy = Char("guy", GUY, (1.9, 2.6, .08), rotz=-1.3)
+            self.friend = Char("fr", FRIEND, (0.4, 3.7, .08), rotz=-0.9)
+            self.cam, self.tgt = camera(35 if kind != "intro" else 45)
+            dof(self.cam, self.guy.neck, 2.8 if kind != "street" or b["n"] <= 4 else 5.6)
             if self.nwin:
                 nx, ny, nz = self.nwin
-                self.neighbor = empty("nb", (nx, ny + .4, nz - .9))
+                self.neighbor = empty("nb", (nx, ny - .35, nz - .9))
+                self.neighbor.rotation_euler = (0, 0, -.6)
                 box_mesh("nb_head", [(0, 0, .95, .44, .42, .44)], mat("nbskin", srgb("#f1c6a8")), self.neighbor)
                 box_mesh("nb_hair", [(0, .05, 1.2, .5, .5, .16), (0, .18, .85, .52, .2, .7)], mat("nbhair", srgb("#7a3b1c")), self.neighbor)
                 box_mesh("nb_body", [(0, 0, .35, .56, .3, .7)], mat("nbtop", srgb("#d8577a")), self.neighbor)
                 box_mesh("nb_eyes", [(.1, -.22, 1.0, .08, .02, .08), (-.1, -.22, 1.0, .08, .02, .08)], mat("pupil", (0, 0, 0)), self.neighbor)
                 self.nb_mouth = box_mesh("nb_mouth", [(0, 0, 0, .12, .02, .1)], mat("mouth", (0, 0, 0)), self.neighbor, (0, -.22, .82))
-                self.neighbor.hide_render = True
+                for ob in [self.neighbor] + list(self.neighbor.children):
+                    ob.hide_render = True
             if kind == "crater":
-                self.crater = box_mesh("crater", [(0, 0, 0, 1, 1, 1)], mat("crater", srgb("#2a2622"), 1.0), loc=(.9, 2.2, .08))
+                self.crater = box_mesh("crater", [(0, 0, 0, 1, 1, 1)], mat("crater", srgb("#2a2622"), 1.0), loc=(1.9, 2.6, .09))
                 rub = [(math.cos(a) * 3.2, math.sin(a) * 3.2, .3, rng.uniform(.4, 1), rng.uniform(.4, 1), rng.uniform(.3, .8))
                        for a in [k / 22 * 6.283 for k in range(22)]]
-                self.rubble = box_mesh("rubble", rub, mat("sidewalk", (0, 0, 0)), loc=(.9, 2.2, 0))
+                self.rubble = box_mesh("rubble", rub, mat("sidewalk", (0, 0, 0)), loc=(1.9, 2.6, 0), bevel=.05)
                 self.dust = []
                 dm = mat("dust", srgb("#c8c0b0"), 1.0)
                 for k in range(26):
                     a = k / 26 * 6.283
                     self.dust.append((box_mesh(f"dust{k}", [(0, 0, 0, 1, 1, 1)], dm), a, rng.uniform(.6, 1.2)))
         elif kind == "apex_city":
-            world_gradient(srgb("#cfe3f5"), srgb("#5b9be0"), 1.0)
-            sun((-0.5, -0.9, 0.8), 4.2)
+            HAZE = (srgb("#e6e9ec"), 100, 1600, .65)
+            world_gradient(srgb("#f3efe6"), srgb("#6aa4e6"), 1.25)
+            sun((-0.35, -0.75, 0.55), 5.5, (1, .9, .78), 2.0)
             build_city(rng, 900, 40)
             self.guy = Char("guy", GUY, (0, 0, 0))
-            self.cam, self.tgt = camera(30)
+            self.cam, self.tgt = camera(35)
+            dof(self.cam, self.guy.neck, 4.0)
             if b["n"] >= 9:
                 self.birds = []
                 bm_ = mat("bird", srgb("#555a66"))
@@ -555,14 +637,16 @@ class Shot:
             lerp = lambda a, c, u: tuple(a[i] + (c[i] - a[i]) * u for i in range(3))
             hz = lerp(hor[0], hor[1], t * 2) if t < .5 else lerp(hor[1], hor[2], (t - .5) * 2)
             zn = lerp(zen[0], zen[1], t * 2) if t < .5 else lerp(zen[1], zen[2], (t - .5) * 2)
-            world_gradient(hz, zn, 1.0, stars=t > .7)
-            sun((-0.5, -0.9, 0.7), 4.5)
+            HAZE = (hz, 200, 5000, .6) if h < 3000 else None
+            world_gradient(hz, zn, 1.2, stars=t > .7)
+            sun((-0.35, -0.75, 0.55), 5.5, (1, .92, .8), 2.0)
             ground_far()
             if h < 3000:
                 build_city(rng, 900, 0)
             clouds(rng)
             self.guy = Char("guy", GUY, (0, 0, h))
-            self.cam, self.tgt = camera(30)
+            self.cam, self.tgt = camera(35)
+            dof(self.cam, self.guy.neck, 4.0)
             if kind == "apex_plane":
                 self.plane = airliner((0, 0, 0))
             if b["n"] == 15:
@@ -591,7 +675,8 @@ class Shot:
             self.earth = earth(Rr, tuple(d * dist))
             self.earth.rotation_euler = (0.3, 0.2, b["n"] * .15)
             self.guy = Char("guy", GUY, (0, 0, 0))
-            self.cam, self.tgt = camera(32)
+            self.cam, self.tgt = camera(35)
+            dof(self.cam, self.guy.neck, 5.6)
             if kind == "space_iss":
                 self.iss = iss((0, 0, 0))
             if kind == "space_sats":
@@ -613,7 +698,8 @@ class Shot:
             moon_surface(rng)
             self.earth = earth(4200, (19000, 59000, 21000))
             self.guy = Char("guy", GUY, (0, 0, 0))
-            self.cam, self.tgt = camera(26)
+            self.cam, self.tgt = camera(32)
+            dof(self.cam, self.guy.neck, 4.0)
             self.dust = []
             dm = mat("mdust", srgb("#a9a6a0"), 1.0)
             for k in range(30):
@@ -625,19 +711,19 @@ class Shot:
         b, kind, D = self.b, self.kind, self.b["dur"]
         g = self.guy
         if kind == "intro":
-            g.root.location = (.9, 2.2, .07)
+            g.root.location = (1.9, 2.6, .08)
             g.pose(arm_side=.12, mouth=1.6 if 2.0 < t < 2.6 else 1.0)
             self.friend.pose(arm_side=.12, arm_fwd=.9 if t < 1.6 else .2, arm_fwd_l=.1, mouth=1.6 if .2 < t < 1.6 and int(t * 9) % 2 else 1)
             u = smooth(t / D)
-            self.cam.location = (-1.0 + 1.4 * u, -7.5 + 1.6 * u, 1.7)
-            self.tgt.location = (.2, 2.0, 1.75 + .6 * u)
+            self.cam.location = (-4.6 + 1.2 * u, 0.9 + .3 * u, 1.45)
+            self.tgt.location = (1.1, 3.2, 1.6 + .1 * u)
             return
         if kind == "street":
             h = b["h"]
             t_air = min(b["hang"], D - .85)
             t0 = .35
             z, ph, u = jump_curve(t, t0, t_air, h)
-            g.root.location = (.9, 2.2, .07 + z)
+            g.root.location = (1.9, 2.6, .08 + z)
             if ph == "pre":
                 c = smooth(t / t0)
                 g.pose(arm_side=.12 - .5 * c, arm_fwd=-.6 * c, squash=1 - .18 * c, lean=.1 * c)
@@ -657,16 +743,17 @@ class Shot:
                              mouth=2.2 if shocked else 1, head_tilt=-.25 * (z / max(h, 1)) if ph == "air" else 0)
             # neighbor
             if hasattr(self, "neighbor"):
-                self.neighbor.hide_render = b["n"] != 4
+                for ob in [self.neighbor] + list(self.neighbor.children):
+                    ob.hide_render = b["n"] != 4
                 self.nb_mouth.scale = (1, 1, 2.5 if (b["n"] == 4 and .9 < t < 1.6) else 1)
             # camera
-            back = {1: 7.5, 2: 7.5, 3: 8, 4: 10, 5: 15, 6: 22}[b["n"]]
-            self.cam.location = (-.6, 2.2 - back, 1.4)
+            back = {1: 6, 2: 6, 3: 7, 4: 9.5, 5: 14, 6: 21}[b["n"]]
+            self.cam.location = (1.9 - back, 0.5, 1.2)
             frame_h = .5 * z + .5 * min(h, 3) if b["n"] <= 4 else .6 * z + .9
-            self.tgt.location = (.3, 2.2, 1.3 + frame_h)
+            self.tgt.location = (1.9, 2.6, 1.3 + frame_h)
             if b["n"] == 6 and ph == "post" and (t - t0 - t_air) < .3:
                 s = .25 * (1 - (t - t0 - t_air) / .3)
-                self.cam.location = (-.6 + self.rng.uniform(-s, s), 2.2 - back, 1.4 + self.rng.uniform(-s, s))
+                self.cam.location = (1.9 - back + self.rng.uniform(-s, s), 0.5, 1.2 + self.rng.uniform(-s, s))
             return
         if kind == "apex_city":
             h = b["h"]
@@ -687,10 +774,10 @@ class Shot:
             ti = .55
             if t < ti:
                 z = 60 * (1 - t / ti) ** 1.2
-                g.root.location = (.9, 2.2, .07 + z)
+                g.root.location = (1.9, 2.6, .08 + z)
                 g.pose(arm_side=2.9, legs=(.1, -.1), mouth=2.4, squash=1.1)
             else:
-                g.root.location = (.9, 2.2, -.05)
+                g.root.location = (1.9, 2.6, -.05)
                 k = t - ti
                 g.pose(arm_side=.3 + 2.4 * (k > 1.0), squash=.7 + .3 * smooth(k / .5), mouth=1.4)
             sz = 0 if t < ti else 5.5
@@ -702,12 +789,12 @@ class Shot:
                 else:
                     k = t - ti
                     r = 2 + 9 * sp * (1 - math.exp(-k * 3))
-                    ob.location = (.9 + math.cos(a) * r, 2.2 + math.sin(a) * r * .7, .4 + 2.2 * sp * k * math.exp(-k))
+                    ob.location = (1.9 + math.cos(a) * r, 2.6 + math.sin(a) * r * .7, .4 + 2.2 * sp * k * math.exp(-k))
                     s = (.5 + .9 * k) * sp * max(0, 1 - k / 2.5)
                     ob.scale = (s, s, s * .7)
             sh = .6 * math.exp(-(t - ti) * 5) if t > ti else 0
-            self.cam.location = (-3 + self.rng.uniform(-sh, sh), -9.5, 3.2 + self.rng.uniform(-sh, sh))
-            self.tgt.location = (.9, 2.2, .6 + (6 if t < ti else 0) * (1 - t / ti))
+            self.cam.location = (-7.5 + self.rng.uniform(-sh, sh), 0.2, 2.4 + self.rng.uniform(-sh, sh))
+            self.tgt.location = (1.9, 2.6, .8 + (6 if t < ti else 0) * (1 - t / ti))
             return
         if kind in ("apex_sky", "apex_plane"):
             h = b["h"]
@@ -762,10 +849,10 @@ class Shot:
                 g.pose(arm_side=1.2, arm_fwd=.3, legs=(.25, -.25), mouth=1)
             else:
                 g.pose(**flail(t, .35))
-            self.cam.location = (-3.6, -5.6, 1.9)
+            self.cam.location = (-4.4, -6.8, 2.0)
             self.tgt.location = (0, 0, -0.1)
             if hasattr(self, "iss"):
-                self.iss.location = (14 - 6 * t, 30, -6 + 2 * t)
+                self.iss.location = (22 - 6 * t, 55, -14 + 2 * t)
                 self.iss.rotation_euler = (.3, .1, .4)
             if hasattr(self, "sats"):
                 self.sats[0].location = (8 - 5 * t, 14, 2 - t)
@@ -833,7 +920,7 @@ def main():
     a = ap.parse_args(sys.argv[1:])
     s = reset()
     s.cycles.samples = a.samples
-    s.cycles.adaptive_threshold = 0.03
+    s.cycles.adaptive_threshold = 0.02
     s.render.resolution_x = a.res
     s.render.resolution_y = int(a.res * 16 / 9)
     b = BEATS[a.beat]

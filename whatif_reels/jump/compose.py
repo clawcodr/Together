@@ -55,6 +55,29 @@ def ease(x):
 
 
 TOP_GRAD = None
+VIG = None
+
+
+def grade(img):
+    """Bloom + warm filmic grade + vignette (numpy)."""
+    global VIG
+    import numpy as np
+    a = np.asarray(img, dtype=np.float32) / 255.0
+    lum = a @ np.array([.2126, .7152, .0722], dtype=np.float32)
+    bright = np.clip((lum - .72) / .28, 0, 1)[..., None] * a
+    bl = Image.fromarray((bright * 255).astype(np.uint8)).resize((W // 4, H // 4), Image.BILINEAR)
+    bl = bl.filter(ImageFilter.GaussianBlur(10)).resize((W, H), Image.BILINEAR)
+    a = a + .25 * np.asarray(bl, dtype=np.float32) / 255.0
+    # warm highlights, slightly cool shadows, gentle S-curve
+    a = a * np.array([1.03, 1.0, .965], dtype=np.float32) + (1 - lum[..., None]) * np.array([-.006, .0, .012], dtype=np.float32)
+    a = np.clip(a, 0, 1)
+    a = a + .55 * (a - .5) * (a * (1 - a))
+    if VIG is None:
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        r = np.sqrt(((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2) / 1.414
+        VIG = (1 - .32 * np.clip(r - .35, 0, 1) ** 1.6 / .65 ** 1.6)[..., None].astype(np.float32)
+    a = np.clip(a * VIG, 0, 1)
+    return Image.fromarray((a * 255 + .5).astype(np.uint8))
 
 
 def top_gradient():
@@ -74,7 +97,7 @@ def overlay(img, t, lines):
     bi = max(i for i, b in enumerate(BEATS) if b["start"] <= t + 1e-6)
     b = BEATS[bi]
     lt = t - b["start"]
-    img = Image.alpha_composite(img.convert("RGBA"), top_gradient())
+    img = Image.alpha_composite(grade(img.convert("RGB")).convert("RGBA"), top_gradient())
     txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(txt)
     if b["n"] is None:
