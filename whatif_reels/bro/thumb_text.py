@@ -21,7 +21,7 @@ center(510, "APPEARED", inter(132, "Black"), compose.YELLOW, 10)
 f = inter(46, "ExtraBold")
 txt = sys.argv[3] if len(sys.argv) > 3 else "BROS: 1,048,576"
 tw = d.textlength(txt, font=f)
-x0, y0 = (W - tw) / 2 - 34, 1660 if len(sys.argv) > 4 else 1700
+x0, y0 = (W - tw) / 2 - 34, 1290 if len(sys.argv) > 4 else 1330
 d.rounded_rectangle((x0, y0, x0 + tw + 68, y0 + 84), 42, fill=(225, 29, 72))
 d.text((x0 + 34, y0 + 14), txt, font=f, fill=(255, 255, 255))
 if len(sys.argv) > 4:

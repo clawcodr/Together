@@ -18,6 +18,7 @@ g = 0
 for b in BEATS:
     STARTS.append(g); g += round(b["dur"] * FPS)
 BIG = {}
+SAFE_CX = 465   # horizontal center of the area not covered by the Shorts button column
 
 
 def big_font(size):
@@ -34,7 +35,7 @@ def counter(d, b, t, lt):
     c, since = count_at(t)
     if b["shot"] == "intro" and lt < 2.6:
         return
-    x0, y = 60, 130
+    x0, y = 60, 190   # below the Shorts top bar
     a = ease(lt / .18) if b["shot"] == "intro" else 1
     spaced(d, (x0, y), "BRO COUNT", F["label"], (255, 255, 255, 220), 4)
     y += 44
@@ -60,7 +61,7 @@ def news_ui(d, lt):
     x0 = int(-W * (1 - a))
     d.rectangle([x0 + 40, 1060, x0 + 300, 1112], fill=RED + (255,))
     d.text((x0 + 58, 1068), "BREAKING NEWS", font=F["newss"], fill=(255, 255, 255, 255))
-    d.rectangle([x0 + 40, 1112, x0 + 1040, 1222], fill=(250, 250, 250, 245))
+    d.rectangle([x0 + 40, 1112, x0 + 910, 1222], fill=(250, 250, 250, 245))
     head = "BRO OUTBREAK SPREADS" if lt < 3.2 else "ANCHOR SAYS IT ON AIR"
     d.text((x0 + 62, 1132), head, font=F["news"], fill=(15, 23, 42, 255))
     d.rectangle([0, 1232, W, 1282], fill=(15, 23, 42, 235))
@@ -137,10 +138,10 @@ def overlay(img, i, lines):
             text = L["text"].upper()
             if L["who"] == "chorus":
                 text = "EVERYONE: " + text
-            yy = 1380
-            for ln in wrap(d, text, F["subt"], 920):
+            yy = 1310 if b["shot"] == "news" else 1190   # above the Shorts title/channel area, left of the like/comment column
+            for ln in wrap(d, text, F["subt"], 800):
                 tw = d.textlength(ln, font=F["subt"])
-                d.text(((W - tw) / 2, yy), ln, font=F["subt"], fill=(255, 255, 255, 255) if L["who"] != "chorus" else YELLOW + (255,),
+                d.text((SAFE_CX - tw / 2, yy), ln, font=F["subt"], fill=(255, 255, 255, 255) if L["who"] != "chorus" else YELLOW + (255,),
                        stroke_width=7, stroke_fill=(0, 0, 0, 255))
                 yy += 74
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
