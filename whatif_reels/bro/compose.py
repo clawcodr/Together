@@ -18,7 +18,7 @@ g = 0
 for b in BEATS:
     STARTS.append(g); g += round(b["dur"] * FPS)
 BIG = {}
-SAFE_CX = 465   # horizontal center of the area not covered by the Shorts button column
+SAFE_CX = 540   # subtitles stay centred; the narrow wrap width keeps them clear of the Shorts button column
 
 
 def big_font(size):
@@ -139,7 +139,7 @@ def overlay(img, i, lines):
             if L["who"] == "chorus":
                 text = "EVERYONE: " + text
             yy = 1310 if b["shot"] == "news" else 1190   # above the Shorts title/channel area, left of the like/comment column
-            for ln in wrap(d, text, F["subt"], 800):
+            for ln in wrap(d, text, F["subt"], 740):
                 tw = d.textlength(ln, font=F["subt"])
                 d.text((SAFE_CX - tw / 2, yy), ln, font=F["subt"], fill=(255, 255, 255, 255) if L["who"] != "chorus" else YELLOW + (255,),
                        stroke_width=7, stroke_fill=(0, 0, 0, 255))
