@@ -1,5 +1,25 @@
 # Ruled Out reels: posting kit
 
+## Trend reels (post these first)
+
+Each one copies a whole trend that is live right now, with your game as the footage. Trends die fast, so post them this week.
+
+| # | File | Trend | Sound | Caption |
+|---|---|---|---|---|
+| 1 | `T3_hollow_purple.mp4` | [Hollow Purple](https://virlo.ai/trends/gojo-hollow-purple-imaginary-mass): 281 creators in 7 days, 146.9M views | **Add it** | he said he learned this from anime 💀 search up ruledout.online |
+| 2 | `T1_blue_guy_dragon.mp4` | [Blue Gigabart](https://www.instagram.com/reel/DhVovRkRsKK/) | Built in | would it be okay if you searched up ruledout.online |
+| 3 | `T4_wish_for_2027.mp4` | [What's your wish for 2027?](https://virlo.ai/trends/whats-your-wish-for-2027): 195 creators in 7 days | **Add it** | manifesting 🐉 search up ruledout.online |
+| 4 | `T5_me_and_my_bros.mp4` | [In this town](https://virlo.ai/trends/in-this-town-everybodys-easy-except-me-and): 154 creators in 7 days | **Add it** | tag your bros 🐉 search up ruledout.online |
+| 5 | `T2_blue_guy_helicopter.mp4` | Blue Gigabart | Built in | i'm sure it was an accident. search up ruledout.online |
+
+**Adding the sound (1, 3 and 4):** open an example video on the trend's page, tap its sound, tap "Use this sound" and upload the reel. Start the sound at 0:00: the cuts are already timed to it. Turn the reel's own audio down to about 40%.
+
+These three trends live mostly on TikTok. If Instagram doesn't have the sound, post on TikTok first.
+
+---
+
+# Hook reels (the first batch)
+
 Post in this order. Each caption is ready to paste.
 
 | # | File | Copied from | Caption |

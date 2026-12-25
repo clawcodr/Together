@@ -13,3 +13,8 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
 .bar i:after{content:"";position:absolute;width:32px;height:11px;background:#161616;left:36px;top:46px;transform:rotate(45deg);border-radius:6px}
 .bar em{font:700 116px/1 Gaegu;letter-spacing:-1px;color:#1f55c4;white-space:pre}
 .bar u{width:7px;height:96px;background:#161616;margin-left:-14px}
+.cap.pov{font-size:63px;letter-spacing:-1.5px;top:270px;left:40px;right:40px}
+.cap.pov span{-webkit-text-stroke-width:13px}
+.cap.line{top:1180px;font-size:66px;letter-spacing:-1.5px}
+.cap.line span{-webkit-text-stroke-width:13px}
+.cta.hi{top:500px}

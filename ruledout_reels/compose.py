@@ -34,7 +34,7 @@ def mix(reel, total, music=True):
         k = min(int(fade * SR), len(x) // 2)
         if k: x[-k:] *= np.linspace(1, 0, k)[:, None]
         out[a:a + len(x)] += x * gain
-    for name, t0, off, dur, gain in reel['music'] if music else []:
+    for name, t0, off, dur, gain in reel.get('music', []) if music else []:
         m = pcm(GAME / f'assets/audio/music/{name}.mp3')[int(off * SR):int((off + dur) * SR)].copy()
         k = int(0.03 * SR); m[:k] *= np.linspace(0, 1, k)[:, None]
         put(m, t0, gain, 0.35)
@@ -48,6 +48,8 @@ def mix(reel, total, music=True):
         n = len(GROUP[g][1]); t = t0; i = 0
         while t < t1:
             put(take(g, i * 3 + i // n), t, gain * (0.85 + 0.3 * ((i * 7) % 5) / 5)); t += every; i += 1
+    if reel.get('voice'):  # (the talking head, on top of everything)
+        name, t0 = reel['voice']; v = pcm(HERE / f'voice/{name}.wav'); put(v / np.abs(v).max(), t0, 1.0)
     out = np.tanh(out * 1.15)
     return (out / max(1e-6, np.abs(out).max()) * 0.92)[:int(total * SR)]
 
@@ -64,7 +66,7 @@ def overlays(reel, total, tmp):
     start = total - CTA
     for k in range(6):
         n = min(len(url), round(len(url) * (k + 1) / 5)); t0 = start + k * 0.09
-        jobs.append((f'<div class="cta"><h1>search up</h1><div class="bar"><i></i><em>{url[:n]}</em>{"" if n == len(url) else "<u></u>"}</div></div>', t0, total + 1 if k == 5 else t0 + 0.09))
+        jobs.append((f'<div class="cta {reel.get("cta", "")}"><h1>search up</h1><div class="bar"><i></i><em>{url[:n]}</em>{"" if n == len(url) else "<u></u>"}</div></div>', t0, total + 1 if k == 5 else t0 + 0.09))
     font = (GAME / 'vendor/fonts/gaegu-700-latin.woff2').resolve().as_uri()
     pages = [f'<style>@font-face{{font-family:Gaegu;src:url({font})}}{CSS}</style>{h}' for h, _, _ in jobs]
     for i, p in enumerate(pages): (tmp / f'{i}.html').write_text(p)
@@ -75,8 +77,13 @@ def overlays(reel, total, tmp):
     return [(tmp / f'{i}.png', t0, t1) for i, (_, t0, t1) in enumerate(jobs)]
 
 # ---------- picture ----------
-def build(rid):
-    reel = REELS[rid]
+def layer(frames, out):
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '1080x1920', '-r', str(FPS), '-i', '-', '-c:v', 'qtrle', str(out)], stdin=subprocess.PIPE)
+    for f in frames: p.stdin.write(f)
+    p.stdin.close(); assert p.wait() == 0
+    return out
+def build(rid, trend=None):
+    reel = trend or REELS[rid]
     total = round(sum(c[2] for c in reel['cuts']), 3)
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
@@ -93,10 +100,19 @@ def build(rid):
             # punch: a small kick of zoom on the cut; shake: a hit
             f.append(f"[{i}]trim={a}:{a + dur * sp + 0.2},setpts=(PTS-STARTPTS)/{sp},fps={FPS},trim=end_frame={n},setpts=PTS-STARTPTS,"
                      f"zoompan=z='{z}+0.05*exp(-on/3)':x='iw/2-iw/zoom/2+{o.get('shake', 0)}*sin(on*2.1)*exp(-on/7)':y='(ih-ih/zoom)*{o.get('cy', 0.5)}+{o.get('shake', 0)}*cos(on*2.7)*exp(-on/7)':d=1:s=1080x1920:fps={FPS},"
-                     f"eq=contrast=1.05:saturation=1.12,setsar=1[v{i}]")
+                     f"eq=contrast=1.05:saturation=1.12:gamma={o.get('gamma', 1)},setsar=1[v{i}]")
         k = len(reel['cuts'])
         f.append(''.join(f'[v{i}]' for i in range(k)) + f'concat=n={k}:v=1[b0]')
-        f.append(f"[b0]eq=brightness='if(gte(t,{total - CTA}),-0.18,0)':eval=frame[c0]")
+        last = 'b0'; extra = []
+        if reel.get('impact'):  # a black and white manga frame on the hit
+            a = reel['impact']
+            f.append(f"[b0]hue=s=0:enable='between(t,{a},{a + .3})',negate=enable='between(t,{a},{a + .1})',eq=contrast=2.2:enable='between(t,{a},{a + .3})'[bi]"); last = 'bi'
+        if reel.get('blue') or reel.get('orbs'):
+            import trends
+            fr = trends.blue_frames(*reel['voice'], total, FPS) if reel.get('blue') else trends.orb_frames(total, FPS)
+            extra = ['-i', str(layer(fr, tmp / 'layer.mov'))]
+        f.append(f"[{last}]eq=brightness='if(gte(t,{total - CTA}),{0 if reel.get('blue') else -0.18},0)':eval=frame[{'cx' if extra else 'c0'}]")
+        if extra: inputs += extra; f.append(f"[cx][{k}]overlay=eof_action=pass[c0]"); k += 1
         for j, (png, t0, t1) in enumerate(ov):
             inputs += ['-i', str(png)]
             f.append(f"[c{j}][{k + j}]overlay=enable='gte(t,{t0:.3f})*lt(t,{t1:.3f})'[c{j + 1}]")
@@ -105,6 +121,8 @@ def build(rid):
         run('ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', ';'.join(f), '-map', f'[c{len(ov)}]', '-map', f'{k + len(ov)}:a',
             '-t', str(total), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-maxrate', '9M', '-bufsize', '18M', '-pix_fmt', 'yuv420p', '-r', str(FPS),
             '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-movflags', '+faststart', str(out))
+        if trend:
+            print(out.name, total, 's', out.stat().st_size // 1024, 'KB'); return
         # The same picture with effects only, for a trending sound added inside the app.
         soundfile.write(tmp / 'b.wav', mix(reel, total, False), SR)
         (HERE / 'for_trending_audio').mkdir(exist_ok=True)
