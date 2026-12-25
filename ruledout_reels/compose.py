@@ -26,7 +26,7 @@ def take(group, i=0):
     s, t = GROUP[group]
     a, n = t[i % len(t)]
     return pcm(GAME / f'assets/audio/{s}.mp3')[int(a * SR):int((a + n) * SR)].copy()
-def mix(reel, total):
+def mix(reel, total, music=True):
     out = np.zeros((int(total * SR) + SR, 2), np.float32)
     def put(x, t, gain, fade=0.02):
         a = int(max(0, t) * SR)
@@ -34,7 +34,7 @@ def mix(reel, total):
         k = min(int(fade * SR), len(x) // 2)
         if k: x[-k:] *= np.linspace(1, 0, k)[:, None]
         out[a:a + len(x)] += x * gain
-    for name, t0, off, dur, gain in reel['music']:
+    for name, t0, off, dur, gain in reel['music'] if music else []:
         m = pcm(GAME / f'assets/audio/music/{name}.mp3')[int(off * SR):int((off + dur) * SR)].copy()
         k = int(0.03 * SR); m[:k] *= np.linspace(0, 1, k)[:, None]
         put(m, t0, gain, 0.35)
@@ -103,8 +103,13 @@ def build(rid):
         inputs += ['-i', str(tmp / 'a.wav')]
         out = HERE / f'{rid}.mp4'
         run('ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', ';'.join(f), '-map', f'[c{len(ov)}]', '-map', f'{k + len(ov)}:a',
-            '-t', str(total), '-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-maxrate', '14M', '-bufsize', '28M', '-pix_fmt', 'yuv420p', '-r', str(FPS),
+            '-t', str(total), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-maxrate', '9M', '-bufsize', '18M', '-pix_fmt', 'yuv420p', '-r', str(FPS),
             '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-movflags', '+faststart', str(out))
+        # The same picture with effects only, for a trending sound added inside the app.
+        soundfile.write(tmp / 'b.wav', mix(reel, total, False), SR)
+        (HERE / 'for_trending_audio').mkdir(exist_ok=True)
+        run('ffmpeg', '-v', 'error', '-y', '-i', str(out), '-i', str(tmp / 'b.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
+            '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-shortest', '-movflags', '+faststart', str(HERE / 'for_trending_audio' / out.name))
         print(out.name, total, 's', out.stat().st_size // 1024, 'KB')
 
 if __name__ == '__main__':
