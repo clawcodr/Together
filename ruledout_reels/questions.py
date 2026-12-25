@@ -34,7 +34,7 @@ QUESTIONS = {
         'sfx': [('roar.dragon', 0, .3, .8), ('imp.quake', 1, 1.5, .8), ('spell.cast', 0, 2.5, .9), ('exp.shock', 0, 3.4, .8), ('drone', 0, 5.0, .8), ('exp.shock', 0, 6.9, .9), ('exp.whistle', 0, 7.5, .8), ('exp.boom', 3, 8.8, 1.0), ('riser', 0, 9.8, .7), ('exp.nuke', 1, 11.3, 1.1)]},
     'Q07_one_meteor': {
         'cuts': [('l_mets', 0.4, 4.1), ('l_mets', 4.5, 3.3, {'shake': 16}), ('l_mets', 7.8, 1.6, {'speed': .1})], 'cta': 'end', 'cta_at': 7.2,
-        'captions': [('How many can *ONE*\nmeteor erase?', 0, 2.9, 'a'), ('*ZERO?!* 💀', 3.05, 4.3, 'a'), ('so he threw\n*another*', 4.3, 5.5, 'a')],
+        'captions': [('How many can *ONE*\nmeteor erase?', 0, 2.9, 'a'), ('*ZERO?!* 💀', 3.05, 4.3, 'a'), ('so he threw\n*another*', 4.3, 5.5, 'a'), ('only *17*?!\nbuilt different 😭', 5.75, 7.15, 'a')],
         'sfx': [('exp.whistle', 0, 1.3, .8), ('exp.boom', 3, 2.9, 1.0), ('slidewhistle', 1, 3.2, .5), ('exp.whistle', 0, 4.1, .9), ('exp.nuke', 1, 5.53, 1.1), ('exp.debris', 0, 6.0, .8)]},
     'Q08_how_big_can_he_blow_it': {
         'cuts': [('g_wish', 0.75, 3.9, {'speed': .72, 'zoom': (1.0, 1.0)}), ('g_wish', 3.56, 3.5, {'speed': .8})], 'cta': 'end',

@@ -1,6 +1,29 @@
 # Ruled Out reels: posting kit
 
-## Trend reels (post these first)
+## Question reels (the newest ten)
+
+Built on [the hook reel you sent](https://www.instagram.com/reel/DhUP6JfzHJq/): the first frame makes the viewer ask something, and the answer only comes at the end. Post in this order.
+
+| # | File | The question | The answer | Caption |
+|---|---|---|---|---|
+| 1 | `Q01_only_one_survives.mp4` | Only ONE survives. Pick a number | a real six-way AI fight | comment your number BEFORE you watch 👇 ruledout.online |
+| 2 | `Q02_how_did_you_get_a_dragon.mp4` | How did he get a DRAGON? | he searched up ruledout.online | everybody asks him that 🐉 |
+| 3 | `Q03_whats_behind_him.mp4` | He has NO IDEA what's behind him | he knew | wait for it 💀 search up ruledout.online |
+| 4 | `Q07_one_meteor.mp4` | How many can ONE meteor erase? | zero. Two erase only 17 | i was NOT expecting zero ☄️ ruledout.online |
+| 5 | `Q04_how_many_soldiers.mp4` | How many soldiers are on this battlefield? | 2,801 | guess before the end 👇 ruledout.online |
+| 6 | `Q06_which_hits_hardest.mp4` | Which hits HARDEST? | nuke, 1,136 damage | which one are you picking? 👇 ruledout.online |
+| 7 | `Q10_can_they_reach_it.mp4` | Can they reach the helicopter? | yes | who taught them this 😭 ruledout.online |
+| 8 | `Q09_one_shot.mp4` | He gets ONE shot. Does he hit? | direct hit | bro was locked in 🎯 ruledout.online |
+| 9 | `Q05_eight_powers_at_once.mp4` | What if he uses 8 POWERS at once? | about 7,500 damage | my laptop survived 💀 ruledout.online |
+| 10 | `Q08_how_big_can_he_blow_it.mp4` | How BIG can he blow it? | too big | he does this mid fight btw 😭 ruledout.online |
+
+**Sound:** the sound effects are built in. When you upload, add any trending sound at about 20% volume. Leave Q02 alone, since it's all talking.
+
+**If someone asks in the comments:** the numbers come from the game, but the shots are staged tests. Powers had no cooldowns, the fighters in Q01 had 60 health and couldn't heal, and the crowd in Q07 had full health with no shield.
+
+---
+
+## Trend reels (the second batch)
 
 Each one copies a whole trend that is live right now, with your game as the footage. Trends die fast, so post them this week.
 
