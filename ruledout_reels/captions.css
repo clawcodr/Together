@@ -18,3 +18,9 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
 .cap.line{top:1180px;font-size:66px;letter-spacing:-1.5px}
 .cap.line span{-webkit-text-stroke-width:13px}
 .cta.hi{top:500px}
+.cap.q{font-size:84px;letter-spacing:-2px;top:255px;left:40px;right:40px}
+.cap.q span{-webkit-text-stroke-width:16px}
+.cap.a{font-size:104px;letter-spacing:-3px;top:1120px;left:40px;right:40px}
+.cap.a span{-webkit-text-stroke-width:19px}
+.cap.sub{font-size:70px;letter-spacing:-1.5px;top:1180px}
+.cap.sub span{-webkit-text-stroke-width:14px}

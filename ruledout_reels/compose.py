@@ -63,7 +63,7 @@ def overlays(reel, total, tmp):
         html = re.sub(r'\*(.+?)\*', r'<b>\1</b>', text).replace('\n', '<br>')
         jobs.append((f'<div class="cap {c[3] if len(c) > 3 else ""}"><span>{html}</span></div>', t0, t1))
     url = 'ruledout.online'
-    start = total - CTA
+    start = reel.get('cta_at', total - CTA)
     for k in range(6):
         n = min(len(url), round(len(url) * (k + 1) / 5)); t0 = start + k * 0.09
         jobs.append((f'<div class="cta {reel.get("cta", "")}"><h1>search up</h1><div class="bar"><i></i><em>{url[:n]}</em>{"" if n == len(url) else "<u></u>"}</div></div>', t0, total + 1 if k == 5 else t0 + 0.09))
@@ -111,7 +111,7 @@ def build(rid, trend=None):
             import trends
             fr = trends.blue_frames(*reel['voice'], total, FPS) if reel.get('blue') else trends.orb_frames(total, FPS)
             extra = ['-i', str(layer(fr, tmp / 'layer.mov'))]
-        f.append(f"[{last}]eq=brightness='if(gte(t,{total - CTA}),{0 if reel.get('blue') else -0.18},0)':eval=frame[{'cx' if extra else 'c0'}]")
+        f.append(f"[{last}]eq=brightness='if(gte(t,{reel.get('cta_at', total - CTA)}),{0 if reel.get('blue') or reel.get('bright') else -0.18},0)':eval=frame[{'cx' if extra else 'c0'}]")
         if extra: inputs += extra; f.append(f"[cx][{k}]overlay=eof_action=pass[c0]"); k += 1
         for j, (png, t0, t1) in enumerate(ov):
             inputs += ['-i', str(png)]
@@ -120,7 +120,7 @@ def build(rid, trend=None):
         out = HERE / f'{rid}.mp4'
         run('ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', ';'.join(f), '-map', f'[c{len(ov)}]', '-map', f'{k + len(ov)}:a',
             '-t', str(total), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-maxrate', '9M', '-bufsize', '18M', '-pix_fmt', 'yuv420p', '-r', str(FPS),
-            '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-movflags', '+faststart', str(out))
+            '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.8:level=0,aresample=48000', '-movflags', '+faststart', str(out))
         if trend:
             print(out.name, total, 's', out.stat().st_size // 1024, 'KB'); return
         # The same picture with effects only, for a trending sound added inside the app.
