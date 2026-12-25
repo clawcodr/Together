@@ -1,10 +1,11 @@
 """Reels that copy a trend's whole format, timed to that trend's sound. python3 trends.py [ids]
    Same cut format as reels.py, plus: voice (voice/<name>.wav, start), blue (the talking head, lip-synced to it), orbs, impact (manga flash)."""
-import sys
+import json, os, subprocess, sys
 import numpy as np, soundfile as sf
 from pathlib import Path
 from PIL import Image
 HERE = Path(__file__).parent
+CLIPS = Path(os.environ.get('CLIPS', HERE / 'clips'))
 TRENDS = {
     # Blue Gigabart: one POV line, uncut gameplay, the blue guy asking far too politely.
     'T1_blue_guy_dragon': {
@@ -34,20 +35,38 @@ TRENDS = {
 }
 W, H = 1080, 1920
 
-def blue_frames(voice, start, total, fps):
-    """The blue guy over the bottom left, his mouth following the voice."""
+def blue_params(voice, start, total, fps):
+    """How he acts, frame by frame: his mouth follows the voice, he nods on loud words, and in every pause he turns to stare at you."""
     a, sr = sf.read(HERE / f'voice/{voice}.wav')
-    img = {(m, e): Image.open(HERE / f'blue_guy/m{m}e{e}.png').convert('RGBa') for m in range(5) for e in range(3)}
-    s = .78; size = (round(1000 * s), round(1500 * s))
-    env = lambda t: float(np.sqrt(np.mean(a[int(t * sr):int((t + .055) * sr)] ** 2))) if 0 <= t < len(a) / sr - .06 else 0
-    top = np.percentile([env(i / 30) for i in range(int(len(a) / sr * 30))], 92); v = 0
-    for i in range(round(total * fps)):
-        t = i / fps; e = env(t - start) / top
-        v = e if e > v else v * .55 + e * .45
-        m = 0 if v < .12 else 1 if v < .36 else (4 if (i // 5) % 3 == 0 else 2) if v < .72 else 3
-        blink = 2 if t % 3.1 > 2.98 or 5.52 < t < 5.6 else 1 if int(t / 2.3) % 2 else 0
-        im = img[m, blink].resize(size, Image.BILINEAR).rotate(1.6 * np.sin(t * 1.7) - 1.3 * v, Image.BILINEAR, center=(size[0] / 2, size[1]))
-        f = Image.new('RGBa', (W, H)); f.paste(im, (round(-100 + 9 * np.sin(t * .9)), round(H - size[1] + 50 - 9 * v)))
+    n = round(total * fps); win = int(.05 * sr)
+    seg = [a[max(0, int((i / fps - start) * sr)):][:win] if 0 <= i / fps - start < len(a) / sr else a[:0] for i in range(n)]
+    env = np.array([np.sqrt((x ** 2).mean()) if len(x) else 0 for x in seg]); env /= np.percentile(env[env > .01], 90)
+    hiss = np.array([np.abs(np.diff(x)).mean() / (np.abs(x).mean() + 1e-4) if len(x) > 1 else 0 for x in seg])  # s, t, ee: a wide, nearly closed mouth
+    talk = np.convolve(env > .08, np.ones(9) / 9, 'same') > .25
+    o = w = y = r = pi = 0; out = []
+    for i in range(n):
+        t = i / fps; e = min(1.15, env[i])
+        want = 0 if e < .07 else e * (.45 if hiss[i] > .75 else .95)
+        o += (want - o) * (.75 if want > o else .5)
+        w += ((1 if hiss[i] > .75 else -.6 if e > .5 and int(t * 5) % 3 == 0 else .1) - w) * .35
+        y += (((-.3 + .07 * np.sin(t * 1.3)) if talk[i] else .03) - y) * (.1 if talk[i] else .16)
+        r += ((min(1, max(0, e - .45) * 1.7) if talk[i] else .75) - r) * .14
+        pi += ((.09 * o if talk[i] else -.02) - pi) * .25
+        k = t % 2.7; blink = max(0, 1 - abs(k - 2.55) / .09)
+        out.append({'o': round(float(o), 3), 'w': round(float(w), 3), 'b': round(max(blink, .14 + .06 * np.sin(t)), 3), 'r': round(float(r), 3), 'y': round(float(y), 4), 'p': round(float(pi), 4), 't': round(float(.05 * np.sin(t * 1.1 + 1)), 4)})
+    return out
+
+def blue_frames(voice, start, total, fps):
+    """The blue guy over the bottom left. Drawn once by blue_guy/head3d.js (about a second a frame) and kept in CLIPS/blue_<voice>."""
+    d = CLIPS / f'blue_{voice}'; ps = blue_params(voice, start, total, fps); d.mkdir(exist_ok=True)
+    (d / 'params.json').write_text(json.dumps(ps))
+    if len(list(d.glob('*.png'))) < len(ps):
+        env = {**os.environ, 'NODE_PATH': os.environ.get('NODE_PATH', '/opt/node22/lib/node_modules')}
+        for p in [subprocess.Popen(['node', str(HERE / 'blue_guy/head3d.js'), str(d / 'params.json'), str(d), '540', '820'], env={**env, 'STEP': '2', 'OFF': str(k)}) for k in range(2)]: assert p.wait() == 0
+    s = 705 / 540; size = (705, round(820 * s))
+    for i in range(len(ps)):
+        im = Image.open(d / f'{i:04d}.png').convert('RGBa').resize(size, Image.LANCZOS)
+        f = Image.new('RGBa', (W, H)); f.paste(im, (-85, H - size[1]))
         yield f.convert('RGBA').tobytes()
 
 def orb_frames(total, fps):
