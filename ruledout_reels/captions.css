@@ -1,0 +1,15 @@
+/* Kept inside the Reels safe area: 220 px top, 420 px bottom, 120 px right. */
+html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hidden}
+.cap{position:absolute;left:70px;right:70px;top:300px;text-align:center;font:900 82px/1.12 Inter,"Noto Color Emoji";letter-spacing:-2px;color:#fff}
+.cap span{-webkit-text-stroke:16px #000;paint-order:stroke fill;text-shadow:0 8px 24px rgba(0,0,0,.45)}
+.cap b{color:#ffe14a;font-weight:900}
+.cap.big{font-size:112px}
+.cap.box span{-webkit-text-stroke:0;background:#fff;color:#111;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:6px 26px;border-radius:18px;text-shadow:none;line-height:1.42;font-size:70px;letter-spacing:-1.5px}
+.cap.low{top:1180px}
+.cta{position:absolute;left:0;right:0;top:690px;text-align:center}
+.cta h1{margin:0 0 26px;font:900 120px/1 Inter;letter-spacing:-4px;color:#fff;-webkit-text-stroke:20px #000;paint-order:stroke fill}
+.bar{display:inline-flex;align-items:center;gap:26px;box-sizing:border-box;width:900px;height:170px;padding:0 44px;background:#fffdf4;border:9px solid #161616;border-radius:90px;box-shadow:0 14px 0 #161616;transform:rotate(-1.5deg)}
+.bar i{flex:none;width:46px;height:46px;border:10px solid #161616;border-radius:50%;position:relative}
+.bar i:after{content:"";position:absolute;width:32px;height:11px;background:#161616;left:36px;top:46px;transform:rotate(45deg);border-radius:6px}
+.bar em{font:700 116px/1 Gaegu;letter-spacing:-1px;color:#1f55c4;white-space:pre}
+.bar u{width:7px;height:96px;background:#161616;margin-left:-14px}
