@@ -17,7 +17,28 @@ Built on [the hook reel you sent](https://www.instagram.com/reel/DhUP6JfzHJq/): 
 | 9 | `Q05_eight_powers_at_once.mp4` | What if he uses 8 POWERS at once? | about 7,500 damage | my laptop survived 💀 ruledout.online |
 | 10 | `Q08_how_big_can_he_blow_it.mp4` | How BIG can he blow it? | too big | he does this mid fight btw 😭 ruledout.online |
 
-**Sound:** the sound effects are built in. When you upload, add any trending sound at about 20% volume. Leave Q02 alone, since it's all talking.
+### Real songs to add (checked December 25, 2026)
+
+Use the copies in `for_trending_audio/`: the game's own music is gone and the effects are quieter, so the song leads. Search the exact name below in the app.
+
+| Reel | Song | Type | Line the drop up with |
+|---|---|---|---|
+| Q01 | **IMITADORA FUNK (Slowed)**, wither & zhyar | phonk | 0:08, "FINAL TWO" |
+| Q03 | **PIXEL PAISAGEM (Slowed)**, A1lex | phonk | 0:08, the black sun appears |
+| Q04 | **The End Of The World** (from "Avengers: Doomsday"), SIENNA SPIRO | pop | 0:07, "2,801" |
+| Q05 | **VOGUE**, Don Toliver | rap | 0:03, the powers land |
+| Q06 | **DOD** (sped up), JT | rap | 0:11, the nuke |
+| Q07 | **Boom Clap** (sped up), Charli XCX | pop | 0:03, the meteor lands on "boom" |
+| Q08 | **Boom Clap** (sped up), Charli XCX | pop | 0:04, the gum pops on "boom" |
+| Q09 | **PIXEL PAISAGEM (Slowed)**, A1lex | phonk | 0:05, the shot |
+| Q10 | **IMITADORA FUNK (Slowed)**, wither & zhyar | phonk | 0:06, the crash |
+| Q02 | none: it's all talking | | |
+
+**How:** upload the reel, tap Add sound, search the song, then drag the song's start until the drop lands on the time above. Song at 100%, original sound at about 40%.
+
+**Where these come from:** [Virlo's most-used list, Dec 11](https://upcomingsounds.com/blog/en-us/tiktok-most-used-songs-this-week-december-2026) (IMITADORA FUNK #3, VOGUE #4, The End Of The World #9, PIXEL PAISAGEM #13), [SocialPilot, Dec 15 to 25](https://www.socialpilot.co/blog/tiktok-trends) (Boom Clap 3.2M videos, DOD 716.5K, VOGUE rising). Hear the phonk ones first: [IMITADORA FUNK](https://www.youtube.com/watch?v=Z3y38NTWdyY), [PIXEL PAISAGEM](https://www.youtube.com/watch?v=yn38PML4Wwc).
+
+**Risk:** these songs are cleared for personal posts, not for promoting something. A business account usually won't see them, and a promo post on any account can be muted. If one gets muted, post the version with built-in sound from the main folder.
 
 **If someone asks in the comments:** the numbers come from the game, but the shots are staged tests. Powers had no cooldowns, the fighters in Q01 had 60 health and couldn't heal (its quiet stretches are cut out), and the crowd in Q07 had full health with no shield.
 
