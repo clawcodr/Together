@@ -6,7 +6,7 @@ Built on [the hook reel you sent](https://www.instagram.com/reel/DhUP6JfzHJq/): 
 
 | # | File | The question | The answer | Caption |
 |---|---|---|---|---|
-| 1 | `Q01_only_one_survives.mp4` | Only ONE survives. Pick a number | a real six-way AI fight | comment your number BEFORE you watch 👇 ruledout.online |
+| 1 | `Q01_only_one_survives.mp4` | Only ONE survives. Pick a number | number 6 (a real six-way AI fight) | comment your number BEFORE you watch 👇 ruledout.online |
 | 2 | `Q02_how_did_you_get_a_dragon.mp4` | How did he get a DRAGON? | he searched up ruledout.online | everybody asks him that 🐉 |
 | 3 | `Q03_whats_behind_him.mp4` | He has NO IDEA what's behind him | he knew | wait for it 💀 search up ruledout.online |
 | 4 | `Q07_one_meteor.mp4` | How many can ONE meteor erase? | zero. Two erase only 17 | i was NOT expecting zero ☄️ ruledout.online |
@@ -19,7 +19,7 @@ Built on [the hook reel you sent](https://www.instagram.com/reel/DhUP6JfzHJq/): 
 
 **Sound:** the sound effects are built in. When you upload, add any trending sound at about 20% volume. Leave Q02 alone, since it's all talking.
 
-**If someone asks in the comments:** the numbers come from the game, but the shots are staged tests. Powers had no cooldowns, the fighters in Q01 had 60 health and couldn't heal, and the crowd in Q07 had full health with no shield.
+**If someone asks in the comments:** the numbers come from the game, but the shots are staged tests. Powers had no cooldowns, the fighters in Q01 had 60 health and couldn't heal (its quiet stretches are cut out), and the crowd in Q07 had full health with no shield.
 
 ---
 

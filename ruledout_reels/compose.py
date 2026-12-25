@@ -120,7 +120,7 @@ def build(rid, trend=None):
         out = HERE / f'{rid}.mp4'
         run('ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', ';'.join(f), '-map', f'[c{len(ov)}]', '-map', f'{k + len(ov)}:a',
             '-t', str(total), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-maxrate', '9M', '-bufsize', '18M', '-pix_fmt', 'yuv420p', '-r', str(FPS),
-            '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.8:level=0,aresample=48000', '-movflags', '+faststart', str(out))
+            '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.68:level=0,aresample=48000', '-movflags', '+faststart', str(out))
         if trend:
             print(out.name, total, 's', out.stat().st_size // 1024, 'KB'); return
         # The same picture with effects only, for a trending sound added inside the app.

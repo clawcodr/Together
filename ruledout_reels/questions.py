@@ -5,10 +5,12 @@ import sys
 P = '👇'
 QUESTIONS = {
     'Q01_only_one_survives': {
-        'cuts': [('l_pick', 0.1, 15.0)], 'cta': 'end',
-        'captions': [('Only *ONE* survives.\nPick a number 👇', 0, 9.6, 'q'), ('FINAL TWO 😳', 9.6, 12.9, 'q'), ('*6* WINS', 13.0, 15, 'q')],
-        'music': [('faceless_siege', 0, 24, 15, .4)],
-        'bursts': [('gun.m4', .5, 12.8, .19, .22)], 'sfx': [('riser', 1, 11.2, .6), ('imp.bonk', 0, 13.0, 1.0), ('crowd.roar', 0, 13.0, .5, 2.0)]},
+        # out at 7.9 (3), 14.7 (4), 15.67 (1), 16.1 (2), 20.93 (5): number 6 is left. Quiet stretches are cut out.
+        'cuts': [('l_pick', 0.1, 2.1, {'speed': 1.2, 'zoom': (1.0, 1.0)}), ('l_pick', 5.2, 2.8, {'speed': 1.2, 'zoom': (1.0, 1.08)}), ('l_pick', 12.9, 3.0, {'speed': 1.1, 'zoom': (1.0, 1.08)}),
+                 ('l_pick', 16.2, 2.5, {'speed': 1.5, 'zoom': (1.0, 1.08)}), ('l_pick', 20.0, 4.2, {'speed': .8, 'zoom': (1.0, 1.05)})], 'cta': 'end',
+        'captions': [('Only *ONE* survives.\nPick a number 👇', 0, 7.8, 'q'), ('FINAL TWO 😳', 7.9, 11.5, 'q'), ('*6* WINS 👑', 11.6, 12.8, 'q')],
+        'music': [('faceless_siege', 0, 24, 14.6, .4)],
+        'bursts': [('gun.m4', .5, 11.4, .19, .22)], 'sfx': [('imp.bonk', 0, 4.35, .9), ('imp.bonk', 0, 6.54, .9), ('imp.bonk', 0, 7.42, .9), ('imp.bonk', 0, 7.81, .9), ('riser', 1, 9.7, .7), ('imp.bonk', 0, 11.56, 1.1), ('crowd.roar', 0, 11.6, .5, 2.4)]},
     'Q02_how_did_you_get_a_dragon': {
         'cuts': [('s_ground', 0.2, 2.75, {'speed': .8}), ('s_ride', 0.0, 11.4, {'speed': .95})], 'voice': ('interview', .1), 'cta': 'hi', 'cta_at': 8.9, 'bright': True,
         'captions': [('How did he get a *DRAGON*?', 0, 8.8, 'q'), ('Excuse me sir! Sir!', 0, 1.25, 'sub'), ('How did you get a dragon?', 1.25, 2.7, 'sub'), ('*What?*', 2.75, 3.6, 'sub'), ('How did you get the dragon?', 3.65, 5.2, 'sub'),
@@ -46,7 +48,7 @@ QUESTIONS = {
         'music': [('faceless_fall', 0, 0, 4.5, .4), ('faceless_titan', 4.6, 18, 5.0, .7)],
         'sfx': [('heartbeat', 0, .2, 1.0), ('heartbeat', 0, 1.6, 1.0), ('heartbeat', 0, 3.0, 1.0), ('riser', 1, 3.0, .7), ('gun.tank', 0, 4.55, 1.2), ('exp.shock', 0, 4.8, 1.0), ('eraser.rub', 0, 5.3, .8, 1.8), ('harp.gliss', 0, 6.2, .5)]},
     'Q10_can_they_reach_it': {
-        'cuts': [('f_piles', 0.8, 3.3), ('f_piles', 4.1, 5.6, {'speed': .85, 'shake': 12})], 'cta': 'end',
+        'cuts': [('f_piles', 1.13, 3.3, {'speed': .9}), ('f_piles', 4.1, 5.6, {'speed': .85, 'shake': 12})], 'cta': 'end',
         'captions': [('Can they reach\nthe *helicopter*?', 0, 3.3, 'q'), ('yes. yes they can. 💀', 3.5, 7.0, 'q')],
         'music': [('faceless_siege', 0, 24, 8.9, .65)],
         'sfx': [('warcry', 0, .3, .5), ('riser', 1, 1.5, .7), ('exp.boom', 2, 3.3, 1.0), ('exp.debris', 0, 3.8, .8), ('exp.boom', 5, 6.1, 1.0), ('exp.debris', 0, 6.5, .7)], 'bursts': [('gun.m4', .4, 3.2, .1, .2)]},
