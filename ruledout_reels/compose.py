@@ -60,7 +60,7 @@ def overlays(reel, total, tmp):
     jobs = []
     for i, c in enumerate(reel['captions']):
         text, t0, t1 = c[:3]
-        html = re.sub(r'\*(.+?)\*', r'<b>\1</b>', text).replace('\n', '<br>')
+        html = re.sub(r'(?<!\w)_(.+?)_(?!\w)', r'<i>\1</i>', re.sub(r'\*(.+?)\*', r'<b>\1</b>', text)).replace('\n', '<br>')
         jobs.append((f'<div class="cap {c[3] if len(c) > 3 else ""}"><span>{html}</span></div>', t0, t1))
     url = 'ruledout.online'
     start = reel.get('cta_at', total - CTA)
@@ -107,6 +107,9 @@ def build(rid, trend=None):
         if reel.get('impact'):  # a black and white manga frame on the hit
             a = reel['impact']
             f.append(f"[b0]hue=s=0:enable='between(t,{a},{a + .3})',negate=enable='between(t,{a},{a + .1})',eq=contrast=2.2:enable='between(t,{a},{a + .3})'[bi]"); last = 'bi'
+        if reel.get('flash'):  # the colours turn inside out for a moment
+            a, b = reel['flash']
+            f.append(f"[{last}]negate=enable='between(t,{a},{b})',hue=h=150:s=1.8:enable='between(t,{a},{b})'[fl]"); last = 'fl'
         if reel.get('blue') or reel.get('orbs'):
             import trends
             fr = trends.blue_frames(*reel['voice'], total, FPS, float(reel['blue'])) if reel.get('blue') else trends.orb_frames(total, FPS)

@@ -1,0 +1,10 @@
+# The four gun reels (Dec 26)
+
+| File | Instagram caption | Sound to add |
+| --- | --- | --- |
+| C1_based_on_your_comments.mp4 (23 s, voice-over) | we don't have any comments yet so be the first one. what weird thing should we add to our stick figure game? search up ruledout.online #gaming #indiegame #browsergame #gamedev #stickman | none needed: it has a voice. A quiet trending beat at 10% at most |
+| G3_common_vs_legendary.mp4 (12 s) | common looks like i drew it in math class. legendary does not. which one do you want next? search up ruledout.online #gaming #browsergames #fps #stickman #indiegame | "glow up / before and after" sound; its drop on 0:01.5 |
+| G1_every_part.mp4 (12 s) | the belt loads, the cover opens, the handle racks. the enemy is a stick figure with a juice box. search up ruledout.online #indiegame #gamedev #blender3d #browsergame #satisfying | build-up beat or phonk; its drop on the cover slam at 0:04.0. Keep the original audio at 60-70% |
+| G2_rate_the_reloads.mp4 (14 s) | be honest, which reload is the cleanest, 1 to 5? they're all in the game, search up ruledout.online #gaming #fps #browsergame #reloadanimation #indiegame | keep the game sound on; a quiet instrumental beat under it at 10-20% |
+
+Post in this order, one at a time. The guns in them have to be live on ruledout.online first.
