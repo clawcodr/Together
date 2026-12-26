@@ -4,7 +4,7 @@ LEVELS[3] = { name: 'Blooming', jp: '第四話 開花', sub: 'It was a lobby onc
   sky: ['#4f9be8', '#9fd2f6', '#eefaff'], fog: ['#f1efe6', 70, 560], hemi: ['#fffcf2', '#ddd6c6', 2.75], sun: ['#fff0cc', 1.5, [-.42, 1, .12]], grass: ['#3f7a26', '#76a834'], cl: .8, cs: 0, notes: [293.7, 349.2, 440, 523.3, 587.3],
   build(r) {
     const cx = z => 16 * Math.sin(z * .016); L.ground = (x, z) => 36 * sstep(40, -300, z) + 17 * sstep(0, 33, x - cx(z)) + .7 * Math.sin(x * .13) * Math.sin(z * .11);
-    L.spawn = [-6, 60]; L.yaw = 0; L.bounds = [-52, 52, -400, 84]; ground(560, 130, 0, -160);
+    L.spawn = [-6, 60]; L.yaw = 0; L.bounds = [-47, 47, -396, 82]; ground(560, 130, 0, -160);
     const W = 0xfbf8f0, H = 104, ribbon = (off, y0, y1, thick, mat = M.tile) => { const p = [], u = []; for (let z = 100; z > -420; z -= 6) { const z1 = z - 6, a = [off(z), z], b = [off(z1), z1], c = [off(z1) + thick, z1], d = [off(z) + thick, z]; quad(p, u, [a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]); if (thick) { quad(p, u, [a[0], y1, a[1]], [b[0], y1, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]]); quad(p, u, [d[0], y0, d[1]], [c[0], y0, c[1]], [b[0], y0, b[1]], [a[0], y0, a[1]]); } } const g = geo(p, u); return mesh(g, mat); };
     const wmat = toon('plaster', { p: { side: 2 } }), gm = M.grass, V = [0x4f9a35, 0x3f8230, 0x6fb143], F = [0xf59cc0, 0xffffff, 0xffd75e, 0xc9a2f0];
     ribbon(z => -66 + 5 * Math.sin(z * .03), -4, H, 0, wmat); ribbon(z => 56 + 6 * Math.sin(z * .025 + 1), -4, H, 0, wmat);

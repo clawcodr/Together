@@ -55,6 +55,13 @@ h1,h2{font-family:"Dela Gothic One","Zen Maru Gothic",system-ui,sans-serif;font-
 @media(orientation:landscape){#title .foot,#title div:first-child{max-width:56vw}#title{padding-top:clamp(28px,8vh,90px)}#levels button{padding:4px 11px;font-size:13px}}
 @media(orientation:landscape) and (max-height:460px){#title h1{font-size:40px}#title .foot{gap:8px}#levels{gap:5px}#keys{display:none}#play{padding:6px 24px}#count,#guide{top:16px}#menu{top:10px}#board{top:60px}}
 @media(orientation:portrait){#levels{display:grid;grid-template-columns:1fr 1fr;width:100%}#levels button{padding:4px 8px;font-size:13px}#guide{top:98px}}
+.touch #say{bottom:auto;top:150px;font-size:17px}
+@media(orientation:landscape){.touch #say{top:64px;width:60vw}}
+@media(orientation:portrait){#levels{gap:5px}#levels button{padding:2px 6px}#title .foot{gap:8px}#keys{display:none}}
+#title h1{white-space:nowrap}
+@media(orientation:landscape){#title h1{font-size:min(9vw,15vh,104px)}#title p{max-width:none;margin-top:4px}#levels{gap:6px}#levels button{font-size:12.5px;padding:2px 10px;min-height:38px}#title .foot{gap:9px}}
+@media(orientation:landscape) and (max-height:560px){#keys{display:none}#title{padding-top:26px;padding-bottom:18px}#play{padding:6px 24px}}
+@media(max-height:460px){#pause{flex-flow:row wrap;align-content:center;justify-content:flex-start}#pause h2{width:100%;margin:0}}
 </style>
 </head>
 <body>
@@ -72,7 +79,7 @@ h1,h2{font-family:"Dela Gothic One","Zen Maru Gothic",system-ui,sans-serif;font-
   <button id="jump">Ollie<br>Glide</button>
 </div>
 <div id="card"><span id="cardn"></span><h2 id="cardt"></h2><span id="cards"></span></div>
-<div id="pause"><h2>Paused</h2><button id="resume">Keep walking</button><button id="photo">Hide everything for a photo</button><button id="gfx">Graphics: full</button><button id="snd">Sound: on</button><button id="quit">Back to title</button></div>
+<div id="pause"><h2>Paused</h2><button id="resume">Keep walking</button><button id="restart">Back to the start (keep cranes)</button><button id="photo">Hide everything for a photo</button><button id="gfx">Graphics: full</button><button id="snd">Sound: on</button><button id="quit">Back to title</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="core.js"></script>
 <script src="world1.js"></script>

@@ -33,7 +33,7 @@ LEVELS[4] = { name: 'Last stop, the sea', jp: '最終話 終点', sub: 'The trai
     for (const [x, z, k] of [[-7, -36, 1.7], [-9, 36, 1]]) { const y = L.ground(x, z); add('cyl', 'paint', x, y + 3 * k, z, .9 * k, 7.4 * k, .9 * k, 0x6b4a4a, 0, 0, -.12); solid(x, y, z, .9 * k, 6 * k, .9 * k); for (const q of [-1, 1]) add('cyl', 'paint', x + (q * 1.6 + .5) * k, y + 6.6 * k, z, .45 * k, 4 * k, .45 * k, 0x6b4a4a, 0, 0, -q * .8); for (let i = 0; i < 34; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 5; add('puff', 'leaf', x + (Math.cos(a) * d + .8) * k, y + (7 + r() * 3 - d * .15) * k, z + Math.sin(a) * d * k, (1.1 + r() * .8) * k, (.8 + r() * .6) * k, (1.1 + r() * .8) * k, [0xffb7cc, 0xffd0dc, 0xffc2d2][i % 3]); } }
     block('box', 'stone', 70, 2.4, -430, 3, 1.1, 3, 0xd8c8cc); for (const q of [-3, 3]) lamp(70 + q, 2.8, -430);
     wind(-6, 6, 32, 5, 0);
-    wind(-60, -60, 60, 7, 0); wind(20, -200, 85, 7, 0); wind(70, -330, 90, 7, 0);
+    wind(-60, -60, 60, 7, 0); wind(20, -200, 85, 7, 0); wind(70, -330, 90, 7, 0); wind(-68, -240, 104, 7, 0);
     L.cranes = [[X - 5.6, 6.8, 29], [-90, 74.5, -274.5], hp.top, [L.gate[0], L.gate[1] - .31, L.gate[2]], [70, 3.5, -430]]; L.door = [1, 45]; L.mirror = 1; L.train = 1; L.trainX = X;
     L.fig = [[-60, 0, -200], [X - 5, 1.4, 18], [90, 0, -380]];
     for (let i = 0; i < 14; i++) cloud((r() - .5) * 1600, 110 + r() * 160, -300 - r() * 900, 30 + r() * 40, r, { col: 0xffd2cc });

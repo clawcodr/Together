@@ -12,6 +12,7 @@ Skate, ollie and glide with a red umbrella through nine enormous empty places. F
 | Ollie / glide | Space / hold Space in the air | Red button / hold |
 | Menu | Esc | Menu |
 
+- `world9.js` is the downhill ridge under the hanging city, and plays first
 - `core.js`: renderer, toon materials, building blocks, sky and water
 - `world1.js` to `world9.js`: one file per place
 - `hero.js`: the character and her animation
