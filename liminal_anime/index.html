@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Nobody's home</title>
+<meta name="claude:search" content="Nobody's home is an anime-style 3D liminal spaces exploration game. You skateboard, ollie and glide with a red umbrella through nine impossibly huge empty places, collecting paper cranes to open the door to the next one. Cel-shaded, dreamcore, backrooms-like, playable with keyboard and mouse or touch.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fc7ee;color:#fff;font:500 16px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;font-weight:700;color:inherit;border:0;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #ff4d5e;outline-offset:3px}
+h1,h2{font-family:"Dela Gothic One","Zen Maru Gothic",system-ui,sans-serif;font-weight:400;margin:0;line-height:1.05;text-wrap:balance}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(56px,9vh,90px) clamp(20px,5vw,64px) clamp(24px,5vh,48px);transition:opacity .6s}
+#title h1{font-size:clamp(44px,9vw,104px);color:#fff;text-shadow:0 3px 0 #17304f,0 0 34px #17304f66}
+#title p{margin:10px 0 0;max-width:34ch;font-weight:700;font-size:17px;text-shadow:0 1px 8px #0d2036,0 0 2px #0d2036}
+#title .foot{display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+#play{background:#e8354a;padding:12px 34px;border-radius:4px;font-size:20px;box-shadow:0 4px 0 #8d1526}
+#play:active{transform:translateY(3px);box-shadow:0 1px 0 #8d1526}
+#levels{display:flex;flex-wrap:wrap;gap:8px}
+#levels button{background:#10253fcc;border-radius:4px;padding:6px 14px;font-size:14px}
+#levels button:hover{background:#10253f}
+#keys{font-size:14px;font-weight:700;text-shadow:0 1px 6px #0d2036,0 0 2px #0d2036}
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
+.on#hud{opacity:1}
+#count{position:absolute;left:18px;top:54px;display:flex;gap:7px;filter:drop-shadow(0 1px 3px #0008)}
+#count svg{width:27px;height:27px;opacity:.4;transition:.4s}
+#count svg.got{opacity:1;transform:scale(1.15)}
+#guide{position:absolute;left:50%;top:52px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;text-shadow:0 1px 5px #000a;font-variant-numeric:tabular-nums}
+#arrow{width:26px;height:26px}
+#menu{position:absolute;right:14px;top:44px;pointer-events:auto;background:#10253f99;border-radius:4px;padding:6px 14px;font-size:14px}
+#board{position:absolute;right:14px;top:96px;pointer-events:auto;background:#10253f99;border-radius:4px;padding:6px 14px;font-size:14px}
+#say{position:absolute;left:50%;bottom:15%;transform:translateX(-50%);width:min(620px,86vw);text-align:center;font-size:19px;font-weight:700;text-shadow:0 0 4px #000,0 1px 10px #000c;opacity:0;transition:opacity .5s;text-wrap:balance}
+#say.on{opacity:1}
+#card{position:fixed;inset:0;background:#10151f;display:flex;flex-direction:column;justify-content:center;padding:0 clamp(24px,9vw,140px);gap:12px;opacity:0;pointer-events:none;transition:opacity .45s}
+#card.on{opacity:1}
+#card span{font-size:18px;font-weight:700;color:#ffd9de}
+#card h2{font-size:clamp(38px,7.5vw,88px)}
+#stick,#jump{position:absolute;display:none}
+.touch #stick,.touch #jump{display:block}
+#stick{left:34px;bottom:44px;width:118px;height:118px;border-radius:50%;border:2px solid #ffffff90;background:#ffffff1c}
+#knob{position:absolute;left:34px;top:34px;width:46px;height:46px;border-radius:50%;background:#ffffffd0}
+#jump{right:28px;bottom:58px;width:92px;height:92px;border-radius:50%;pointer-events:auto;background:#e8354ad0;font-size:15px;touch-action:none}
+.touch #say{bottom:33%}
+#pause{position:fixed;inset:0;background:#0d1a2cd9;display:none;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;padding:0 clamp(24px,9vw,140px)}
+#pause.on{display:flex}
+#pause h2{font-size:42px;margin-bottom:8px}
+#pause button{background:#ffffff1f;padding:8px 22px;border-radius:4px}
+#pause #resume{background:#e8354a}
+.hide{opacity:0!important;pointer-events:none!important}
+#err{position:fixed;left:20px;right:20px;top:45%;text-align:center;font-weight:700;color:#10253f}
+@media(orientation:landscape){#title .foot,#title div:first-child{max-width:56vw}#title{padding-top:clamp(28px,8vh,90px)}#levels button{padding:4px 11px;font-size:13px}}
+@media(orientation:landscape) and (max-height:460px){#title h1{font-size:40px}#title .foot{gap:8px}#levels{gap:5px}#keys{display:none}#play{padding:6px 24px}#count,#guide{top:16px}#menu{top:10px}#board{top:60px}}
+@media(orientation:portrait){#levels{display:grid;grid-template-columns:1fr 1fr;width:100%}#levels button{padding:4px 8px;font-size:13px}#guide{top:98px}}
+</style>
+</head>
+<body>
+<div id="err">Loading the empty places…</div>
+<div id="title">
+  <div><h1>Nobody's home</h1><p>Nine places that go on far too long. Bring your board.</p></div>
+  <div class="foot"><button id="play">Go in</button><div id="levels"></div><div id="keys"></div></div>
+</div>
+<div id="hud">
+  <div id="count"></div>
+  <div id="guide"><svg id="arrow" viewBox="-12 -12 24 24"><path d="M0-10 8 8 0 4-8 8z" fill="#fff" stroke="#17304f" stroke-width="1.5"/></svg><span id="dist"></span></div>
+  <button id="menu">Menu</button><button id="board">Walk</button>
+  <div id="say"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <button id="jump">Ollie<br>Glide</button>
+</div>
+<div id="card"><span id="cardn"></span><h2 id="cardt"></h2><span id="cards"></span></div>
+<div id="pause"><h2>Paused</h2><button id="resume">Keep walking</button><button id="photo">Hide everything for a photo</button><button id="gfx">Graphics: full</button><button id="snd">Sound: on</button><button id="quit">Back to title</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="core.js"></script>
+<script src="world1.js"></script>
+<script src="world2.js"></script>
+<script src="world3.js"></script>
+<script src="world4.js"></script>
+<script src="world5.js"></script>
+<script src="world6.js"></script>
+<script src="world7.js"></script>
+<script src="world8.js"></script>
+<script src="world9.js"></script>
+<script src="hero.js"></script>
+<script src="sound.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
