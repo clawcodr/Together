@@ -56,17 +56,17 @@ def blue_params(voice, start, total, fps):
         out.append({'o': round(float(o), 3), 'w': round(float(w), 3), 'b': round(max(blink, .14 + .06 * np.sin(t)), 3), 'r': round(float(r), 3), 'y': round(float(y), 4), 'p': round(float(pi), 4), 't': round(float(.05 * np.sin(t * 1.1 + 1)), 4)})
     return out
 
-def blue_frames(voice, start, total, fps):
+def blue_frames(voice, start, total, fps, k=1):
     """The blue guy over the bottom left. Drawn once by blue_guy/head3d.js (about a second a frame) and kept in CLIPS/blue_<voice>."""
     d = CLIPS / f'blue_{voice}'; ps = blue_params(voice, start, total, fps); d.mkdir(exist_ok=True)
     (d / 'params.json').write_text(json.dumps(ps))
     if len(list(d.glob('*.png'))) < len(ps):
         env = {**os.environ, 'NODE_PATH': os.environ.get('NODE_PATH', '/opt/node22/lib/node_modules')}
         for p in [subprocess.Popen(['node', str(HERE / 'blue_guy/head3d.js'), str(d / 'params.json'), str(d), '540', '820'], env={**env, 'STEP': '2', 'OFF': str(k)}) for k in range(2)]: assert p.wait() == 0
-    s = 705 / 540; size = (705, round(820 * s))
+    s = 705 * k / 540; size = (round(705 * k), round(820 * s))
     for i in range(len(ps)):
         im = Image.open(d / f'{i:04d}.png').convert('RGBa').resize(size, Image.LANCZOS)
-        f = Image.new('RGBa', (W, H)); f.paste(im, (-85, H - size[1]))
+        f = Image.new('RGBa', (W, H)); f.paste(im, (round(-85 * k), H - size[1]))
         yield f.convert('RGBA').tobytes()
 
 def orb_frames(total, fps):

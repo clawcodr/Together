@@ -6,7 +6,7 @@ SFX = [('gun.sniper', 0, .5, .7), ('pencil.write', 0, .8, 1.0, .6), ('cloth.move
 LINE = 'he drew a wall.\ni have an eraser.'
 WALL = {
     'W1_he_drew_a_wall': {'cuts': [('w_wall', 0, 7.4)], 'cta': 'end', 'cta_at': 6.1, 'bright': True, 'captions': [(LINE, 0, 8, 'pov')], 'sfx': SFX},
-    'W2_blue_guy_wall': {'cuts': [('w_wall', 0, 9.2)], 'voice': ('wall', 0), 'blue': True, 'cta': 'hi', 'cta_at': 7.0, 'captions': [('POV: he drew a wall and\nyou have an eraser', 0, 10, 'pov')],
+    'W2_blue_guy_wall': {'cuts': [('w_wall_left', 0, 9.2)], 'voice': ('wall', 0), 'blue': .78, 'cta': 'hi', 'cta_at': 7.0, 'captions': [('POV: he drew a wall and\nyou have an eraser', 0, 10, 'pov')],
         'sfx': [(*s[:3], s[3] * .5, *s[4:]) for s in SFX]},
 }
 if __name__ == '__main__':

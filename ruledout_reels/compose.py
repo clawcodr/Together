@@ -109,7 +109,7 @@ def build(rid, trend=None):
             f.append(f"[b0]hue=s=0:enable='between(t,{a},{a + .3})',negate=enable='between(t,{a},{a + .1})',eq=contrast=2.2:enable='between(t,{a},{a + .3})'[bi]"); last = 'bi'
         if reel.get('blue') or reel.get('orbs'):
             import trends
-            fr = trends.blue_frames(*reel['voice'], total, FPS) if reel.get('blue') else trends.orb_frames(total, FPS)
+            fr = trends.blue_frames(*reel['voice'], total, FPS, float(reel['blue'])) if reel.get('blue') else trends.orb_frames(total, FPS)
             extra = ['-i', str(layer(fr, tmp / 'layer.mov'))]
         f.append(f"[{last}]eq=brightness='if(gte(t,{reel.get('cta_at', total - CTA)}),{0 if reel.get('blue') or reel.get('bright') else -0.18},0)':eval=frame[{'cx' if extra else 'c0'}]")
         if extra: inputs += extra; f.append(f"[cx][{k}]overlay=eof_action=pass[c0]"); k += 1
