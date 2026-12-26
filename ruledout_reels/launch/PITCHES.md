@@ -2,7 +2,7 @@
 
 Post these yourself, from your own account, as the person who made the game. Change the words so they sound like you, then stay and answer replies: that's what gets people to click. Don't paste the same comment under strangers' videos. Apps hide it and can lock a new account.
 
-## Fix first
+## Good to know
 **People can now play without an account.** The sign-up page has a "Play as guest" button that goes straight to matches against bots. Playing online or with friends still needs an account, so say both.
 
 ## Where, in this order
