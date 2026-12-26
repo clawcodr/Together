@@ -98,7 +98,7 @@ def build(rid, trend=None):
             n = round(dur * FPS)
             z = f"{z0}+({z1}-{z0})*on/{n}"
             # punch: a small kick of zoom on the cut; shake: a hit
-            f.append(f"[{i}]trim={a}:{a + dur * sp + 0.2},setpts=(PTS-STARTPTS)/{sp},fps={FPS},trim=end_frame={n},setpts=PTS-STARTPTS,"
+            f.append(f"[{i}]trim={a}:{a + dur * sp + 0.2},setpts=(PTS-STARTPTS)/{sp},fps={FPS},tpad=stop=9:stop_mode=clone,trim=end_frame={n},setpts=PTS-STARTPTS,"
                      f"zoompan=z='{z}+0.05*exp(-on/3)':x='iw/2-iw/zoom/2+{o.get('shake', 0)}*sin(on*2.1)*exp(-on/7)':y='(ih-ih/zoom)*{o.get('cy', 0.5)}+{o.get('shake', 0)}*cos(on*2.7)*exp(-on/7)':d=1:s=1080x1920:fps={FPS},"
                      f"eq=contrast=1.05:saturation=1.12:gamma={o.get('gamma', 1)},setsar=1[v{i}]")
         k = len(reel['cuts'])

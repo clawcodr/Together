@@ -1,31 +1,47 @@
-"""The "adding weird things to our game based on your comments" reel, read by Chatterbox (chatterbox_voice.py writes the takes;
-   voice/comments.wav is the picked ones joined).      python3 comments.py"""
+"""The "adding weird things to our game based on your comments" reel, read by Qwen3-TTS's own "Aiden" voice
+   (voice/comments.wav, word times in voice/comments.json; chatterbox_voice.py is the first voice, not used any more).      python3 comments.py"""
+import json
 import compose
 from pathlib import Path
 
-# One caption at a time on the word it is said: (words, start). *red*, _blue_; the last value is the end.
-SAID = [
-    ('adding', 0), ('', .15), ('things', .38), ('to our game', .66), ('based on', 1.18), ('your *comments*', 1.64), ('', 2.5),
-    ('except', 2.58), ("we don't", 3.1), ('have any', 3.38), ('*comments* yet', 3.56), ('', 4.2),
-    ('so', 4.33), ('we just', 4.78), ('made', 5.03), ('one up', 5.2), ('', 5.7),
-    ("we're adding", 5.82), ('*realistic*', 6.28), ('*guns*', 6.82), ('', 7.7),
-    ('which sounds', 7.86), ('*stupid*', 8.18), ('because', 8.58), ('in this game', 9.0), ("you're a", 9.86), ('_stick figure_', 10.1), ('on _notebook paper_', 10.6), ('', 11.6),
-    ('you draw a', 11.72), ('_wall_', 12.18), ('to hide', 12.38), ('behind', 12.7), ('and everybody', 13.38), ('else has an', 13.84), ('*eraser*', 14.46), ('', 15.1),
-    ('i mean...', 15.21), ('it kind of', 15.76), ('*fits*', 16.17), ('', 16.8),
-    ('and yeah', 16.96), ('every part', 17.8), ('actually', 18.02), ('*moves*', 18.34), ('', 18.86),
-    ('drop your', 19.0), ('_weirdest_', 19.32), ('ideas below', 19.62), ('because', 20.18), ("we're running", 20.5), ('*out*', 20.94), ('', 21.5),
+# Captions, line by line: how many spoken words each one covers, and the words. *red*, _blue_. Times come from voice/comments.json.
+LINES = [
+    [(1, 'adding'), (1, 'WEIRD'), (1, 'things'), (3, 'to our game'), (2, 'based on'), (2, 'your *comments*')],
+    [(1, 'except'), (2, "we don't"), (2, 'have any'), (2, '*comments* yet')],
+    [(1, 'so'), (2, 'we just'), (1, 'made'), (2, 'one up')],
+    [(2, "we're adding"), (1, '*realistic*'), (1, '*guns*')],
+    [(2, 'which sounds'), (1, '*stupid*'), (1, 'because'), (3, 'in this game'), (2, "you're a"), (2, '_stick figure_'), (3, 'on _notebook paper_')],
+    [(3, 'you draw a'), (1, '_wall_'), (2, 'to hide'), (1, 'behind'), (2, 'and everybody'), (3, 'else has an'), (1, '*eraser*')],
+    [(2, 'i mean...'), (3, 'it kind of'), (1, '*fits*')],
+    [(2, 'and yeah'), (2, 'every part'), (1, 'actually'), (1, '*moves*')],
+    [(2, 'drop your'), (1, '_weirdest_'), (2, 'ideas below'), (1, 'because'), (2, "we're running"), (1, '*out*')],
 ]
-ON_CRATE = lambda t: 2.5 < t < 4.3 or t > 18.9  # (under the word on the crate)
-CAPS = [(w, t, SAID[i + 1][1], 'say under' if ON_CRATE(t) else 'say') for i, (w, t) in enumerate(SAID[:-1]) if w] + [('weird', .13, .42, 'say huge')]
-LAST = 21.45
+SPOKEN = json.loads((Path(__file__).parent / 'voice/comments.json').read_text())
+CAPS, AT = [], {}
+for spec, line in zip(LINES, SPOKEN):
+    k, starts = 0, []
+    for n, text in spec:
+        starts.append((max(line['t0'], line['words'][k][1] - .03), text)); k += n
+    assert k == len(line['words']), (text, k, line['words'])
+    for i, (t, text) in enumerate(starts):
+        end = starts[i + 1][0] if i + 1 < len(starts) else line['t1']
+        AT[(line['line'], text.strip('*_').lower())] = t
+        where = 'huge' if text == 'WEIRD' else 'under' if line['line'] in (1, 2, 8) else ''  # (under the word on the crate, under the card)
+        CAPS.append((text.lower(), t, end, f'say {where}'))
+END = SPOKEN[-1]['t1']
+A = lambda i: round((SPOKEN[i]['t0'] - .03) * 30) / 30 if i else 0  # (cuts land on whole frames)
+f = lambda t: round(t * 30) / 30
+W0, STICK, ERASE, MOVES = AT[(0, 'weird')], f(AT[(4, 'in this game')]), f(AT[(5, 'and everybody')]), f(AT[(7, 'every part')])
+REVEAL = A(3) + (f(AT[(3, 'guns')]) - A(3))
+SP = .85 / (REVEAL - A(3))  # (the finished gun appears 1.25 s into its clip; it starts at .4)
+CUTS = [('n_c_kid', 0, A(1)), ('n_c_crate', 0, A(2) - A(1)), ('n_c_card', 0, A(3) - A(2)), ('n_model', .4, A(4) - A(3), {'speed': SP}), ('n_c_face', 0, STICK - A(4)), ('n_c_wide', 0, A(5) - STICK, {'speed': .85}),
+        ('w_wall', 0, ERASE - A(5)), ('w_wall', 1.95, A(6) - ERASE), ('n_f_fire_m4', 1.0, A(7) - A(6)), ('n_f_rel_ak47', .1, MOVES - A(7), {'speed': 1.5}), ('n_f_rel_mg', .1, A(8) - MOVES, {'speed': 1.15}), ('n_c_end', 0, f(END + 1.7) - A(8), {'speed': .84})]
 REEL = {
-    'cuts': [('n_c_kid', 0, 2.54), ('n_c_crate', 0, 1.76), ('n_c_card', 0, 1.46), ('n_model', 0, 2.04, {'speed': 1.176}), ('n_c_face', 0, 1.2), ('n_c_wide', 0, 2.66),
-             ('w_wall', 0, 1.7), ('w_wall', 1.95, 1.76), ('n_f_fire_m4', .43, 1.76), ('n_f_rel_ak47', .1, .92, {'speed': 1.35}), ('n_f_rel_mg', .1, 1.16, {'speed': 1.3}), ('n_c_end', 0, 4.3)],
-    'voice': ('comments', 0), 'cta': 'end', 'cta_at': LAST, 'bright': True, 'flash': (.13, .34), 'captions': CAPS,
-    'sfx': [('meadow.day', 0, 0, .18, 23), ('imp.splat', 0, .13, .5), ('whoosh', 0, 2.5, .5), ('paper.rustle', 0, 2.75, .6), ('paper.rustle', 1, 4.28, .7), ('whoosh', 1, 5.7, .5), ('whoosh', 2, 6.74, .5), ('gun.cock', 0, 6.82, .8),
-            ('imp.bonk', 0, 8.18, .35), ('whoosh', 3, 8.96, .35), ('pencil.write', 0, 12.0, .8, 1.1), ('eraser.rub', 0, 13.45, .8, .85), ('eraser.rub', 1, 14.35, .8, .8),
-            ('gun.cock', 1, 17.0, .7), ('gun.cock', 2, 17.55, .7), ('gun.bolt', 0, 18.0, .7), ('gun.cock', 0, 18.7, .6), ('pencil.write', 1, LAST, .5, .5)],
-    'bursts': [('gun.m4', 15.2, 16.75, .09, .3)],
+    'cuts': CUTS, 'voice': ('comments', 0), 'cta': 'end', 'cta_at': END, 'bright': True, 'flash': (W0, AT[(0, 'things')] - .05), 'captions': CAPS,
+    'sfx': [('meadow.day', 0, 0, .18, 24), ('imp.splat', 0, W0, .5), ('whoosh', 0, A(1), .5), ('paper.rustle', 0, A(1) + .25, .6), ('paper.rustle', 1, A(2), .7), ('whoosh', 1, A(3), .5), ('whoosh', 2, REVEAL - .08, .5), ('gun.cock', 0, REVEAL, .8),
+            ('imp.bonk', 0, AT[(4, 'stupid')], .35), ('whoosh', 3, STICK, .35), ('pencil.write', 0, A(5) + .3, .8, 1.0), ('eraser.rub', 0, ERASE, .8, .8), ('eraser.rub', 1, ERASE + .8, .8, .65),
+            ('gun.cock', 1, A(7) + .1, .7), ('gun.cock', 2, MOVES - .15, .7), ('gun.bolt', 0, MOVES + .2, .7), ('gun.cock', 0, A(8) - .25, .6), ('pencil.write', 1, END, .5, .5)],
+    'bursts': [('gun.m4', A(6) + .05, A(7) - .1, .09, .3)],
 }
 CSS = f"""@font-face{{font-family:Bangers;src:url({(Path(__file__).parent / 'fonts/bangers.woff2').resolve().as_uri()})}}
 .cap.say{{top:1190px;font:italic 400 118px/1 Bangers;letter-spacing:1px;text-transform:uppercase}}
