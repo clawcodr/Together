@@ -1,13 +1,16 @@
 """The "adding things to our game based on your comments" reel, part two: four real comments, the rat in a top hat first.
    Voice: Qwen3-TTS "Aiden", raised 6 semitones (voice/fan_made.wav, word times in voice/fan_made.json).
-   python3 fan_made.py [clean] [upto=<line>]     (clean: no words on the picture; upto: a draft that stops after that line)"""
+   part1: the cut that needs nothing but what is in the game today (the rat is still being drawn, the cheeks are in).
+   python3 fan_made.py [part1] [clean] [upto=<line>]     (clean: no words on the picture; upto: a draft that stops after that line)"""
 import json, sys
 import compose
 from pathlib import Path
 
 HERE = Path(__file__).parent
 LEAD = .4  # the kid is already falling when the voice starts
-S = json.loads((HERE / 'voice/fan_made.json').read_text())
+PART1 = 'part1' in sys.argv
+VOICE = 'fan_made_1' if PART1 else 'fan_made'
+S = json.loads((HERE / f'voice/{VOICE}.json').read_text())
 T0 = [x['t0'] + LEAD for x in S]; T1 = [x['t1'] + LEAD for x in S]
 f = lambda t: round(t * 30) / 30
 W = lambda i, k: S[i]['words'][k][1] + LEAD
@@ -27,7 +30,8 @@ WORDS = [
     [(0, "they're all in the store"), (5, 'under *Fan Made*')],
     [(0, 'comment the *next one*'), (4, '*worst idea* wins')],
 ]
-WHERE = {2: 'low', 3: 'low'}  # (clear of the card)
+if PART1: WORDS = WORDS[:6] + [[(0, 'so the *rat*'), (3, 'is being made'), (5, '*right now*')], [(0, 'but *bouncy cheeks*'), (3, 'already in the *game*')], WORDS[12]]
+WHERE = {2: 'low', 3: 'low', **({6: 'low'} if PART1 else {})}  # (clear of the card)
 CAPS = []
 for i, spec in enumerate(WORDS):
     at = [max(T0[i], W(i, k) - .03) for k, _ in spec] + [T1[i] + .12]
@@ -42,21 +46,29 @@ CUTS = {
     4: [('c_useless', 0, A[5] - A[4])],
     5: [('c_wall', .55, A[6] - A[5], {'speed': 5.35 / (A[6] - A[5])})],
 }
+LAST = len(S) - 1
+if PART1:
+    CUTS |= {6: [('c_wip', 0, A[7] - A[6])], 7: [('c_stupid', 0, 1.6), ('c_hop3', .35, A[8] - A[7] - 1.6)], 8: [('c_end', 0, 5.2)]}
 SFX = [('meadow.day', 0, 0, .16, 40), ('whoosh', 0, 0, .35), ('imp.splat', 0, .5, .4), ('whoosh', 1, A[1], .3), ('paper.rustle', 0, A[1] + .45, .7), ('paper.rustle', 1, A[1] + .85, .7), ('paper.rustle', 0, A[1] + 1.4, .5),
        ('whoosh', 2, A[2], .4), ('paper.rustle', 1, A[2] + .15, .6), ('eraser.rub', 0, A[3] + .02, .8, .8), ('imp.bonk', 0, W(4, 2), .3), ('pencil.write', 0, A[5] + .25, .7, .7), ('eraser.rub', 1, A[5] + 1.4, .7, 1.6)]
+if PART1:
+    SFX += [('pencil.write', 0, A[6] + .1, .7, 1.7), ('imp.splat', 0, A[7] + .45, .3), ('imp.splat', 0, A[7] + 1.0, .3), ('meadow.day', 0, A[8], .16, 6), ('imp.splat', 0, A[8] + .4, .4), ('imp.bonk', 0, A[8] + .42, .25)]
 
 if __name__ == '__main__':
     clean = 'clean' in sys.argv
-    last = max([int(a[5:]) for a in sys.argv if a.startswith('upto=')] or [12])
+    last = max([int(a[5:]) for a in sys.argv if a.startswith('upto=')] or [LAST])
     cuts = [c for i in range(last + 1) for c in CUTS[i]]
     end = sum(c[2] for c in cuts)
     svg = ('</style><svg width="0" height="0" style="position:absolute"><filter id="torn" color-interpolation-filters="sRGB" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" '
            'baseFrequency=".035 .05" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="17" xChannelSelector="R" yChannelSelector="G"/></filter></svg><style>')
     compose.CSS = (HERE / 'paper.css').read_text() + svg
     if clean: compose.overlays = lambda reel, total, tmp: []
-    reel = {'cuts': cuts, 'voice': ('fan_made', LEAD), 'cta_at': T1[12] + .1 if last == 12 else end + 9, 'bright': True, 'captions': [c for c in CAPS if c[1] < end], 'sfx': [x for x in SFX if x[2] < end]}
-    if len(cuts) and last < 12:  # (a draft stops the voice too)
+    reel = {'cuts': cuts, 'voice': (VOICE, LEAD), 'cta_at': T1[LAST] + .1 if last == LAST else end + 9, 'bright': True, 'captions': [c for c in CAPS if c[1] < end], 'sfx': [x for x in SFX if x[2] < end]}
+    if len(cuts) and last < LAST:  # (a draft stops the voice too)
         import soundfile
         v, sr = soundfile.read(HERE / 'voice/fan_made.wav'); v = v[:int((end - LEAD) * sr)]
         compose._pcm[HERE / 'voice/fan_made.wav'] = __import__('numpy').repeat(v.astype('float32')[:, None], 2, 1)
-    compose.build('fan_made' + ('_clean' if clean else '') + (f'_draft' if last < 12 else ''), reel)
+    if not clean and last == LAST:
+        re_ = lambda w: w.replace('*', '')
+        (HERE / f"fan_made{'_part1' if PART1 else ''}_timings.json").write_text(json.dumps({'length': round(end, 2), 'text': [{'text': re_(w), 'from': round(a, 2), 'to': round(b, 2)} for w, a, b, _ in CAPS] + [{'text': 'search up ruledout.online', 'from': round(reel['cta_at'], 2), 'to': round(end, 2)}], 'cuts': [round(sum(c[2] for c in cuts[:i]), 2) for i in range(len(cuts))]}, indent=1))
+    compose.build('fan_made' + ('_part1' if PART1 else '') + ('_clean' if clean else '') + (f'_draft' if last < LAST else ''), reel)
