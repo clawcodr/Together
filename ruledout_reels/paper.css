@@ -14,3 +14,8 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
 .cta .bar>i{display:none}.cta em{font-style:normal}.cta u{display:inline-block;width:8px;height:104px;background:#1f3f9e;margin-left:6px}
 .cta{padding:56px 0 66px;margin:0 50px}.cta:before{content:"";position:absolute;inset:0;z-index:-1;background:#fdfcf6 linear-gradient(transparent 0 calc(100% - 3px),#c9d6ee 0) 0 0/100% 64px;filter:url(#torn) drop-shadow(0 9px 7px rgba(20,24,50,.35));transform:rotate(-1.4deg)}
 .cta h1,.cta .bar{transform:rotate(-1.4deg)}
+/* Whose idea it was, and the two lines round the address on the last card. */
+.cap.tag{top:1262px;font-size:58px;letter-spacing:0}.cap.tag span{padding:12px 34px 16px;transform:rotate(1.2deg)}
+.cap.tag span:before{background-size:100% 44px}.cap.tag b{text-decoration:none}
+.cap.tag.under{top:1428px}
+.cta p{margin:0;font:700 62px/1.15 Gaegu;transform:rotate(-1.4deg)}.cta p b{color:#d2342f}.cta p.was{margin-bottom:26px}.cta p.shop{margin-top:30px}

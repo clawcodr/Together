@@ -66,7 +66,7 @@ def overlays(reel, total, tmp):
     start = reel.get('cta_at', total - CTA)
     for k in range(6):
         n = min(len(url), round(len(url) * (k + 1) / 5)); t0 = start + k * 0.09
-        jobs.append((f'<div class="cta {reel.get("cta", "")}"><h1>search up</h1><div class="bar"><i></i><em>{url[:n]}</em>{"" if n == len(url) else "<u></u>"}</div></div>', t0, total + 1 if k == 5 else t0 + 0.09))
+        jobs.append((f'<div class="cta {reel.get("cta", "")}">{reel.get("cta_before", "")}<h1>search up</h1><div class="bar"><i></i><em>{url[:n]}</em>{"" if n == len(url) else "<u></u>"}</div>{reel.get("cta_after", "")}</div>', t0, total + 1 if k == 5 else t0 + 0.09))
     font = (GAME / 'vendor/fonts/gaegu-700-latin.woff2').resolve().as_uri()
     pages = [f'<style>@font-face{{font-family:Gaegu;src:url({font})}}{CSS}</style>{h}' for h, _, _ in jobs]
     for i, p in enumerate(pages): (tmp / f'{i}.html').write_text(p)
