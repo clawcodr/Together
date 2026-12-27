@@ -12,3 +12,5 @@ Post in this order, one at a time. The guns in them are live on ruledout.online 
 
 All five were posted on Instagram on Dec 26 (G3, G1 and G2 with the new lettering, see `../STYLE.md`):
 [M1](https://www.instagram.com/reel/DhbjfDcAL0_/), [C1](https://www.instagram.com/reel/Dhbj70bgqHg/), [G3](https://www.instagram.com/reel/DhbnCdxg0te/), [G1](https://www.instagram.com/reel/DhbnddeAP8-/), [G2](https://www.instagram.com/reel/Dhbnt5SAzPG/)
+
+**G2 was taken down on Dec 27** (comments called the reloads unrealistic). Don't repost it or reuse its shots, and no reload close-ups in new videos until the new reload animations are live.
