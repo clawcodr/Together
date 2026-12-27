@@ -17,8 +17,12 @@ TEXT = {
     'saucer': [['you point', 'at *somebody*'], ['and a *flying saucer*', 'comes to *get them*']],
     'erasedraw': [['you *erase*', 'yourself'], ['and then you', '*draw yourself*', 'somewhere else']],
     'clones': [['you draw *five more*', 'of yourself'], ["and they're all", '*worse than you*']],
+    'messy': [['you run *so fast*', 'you leave', 'a *rainbow*'], ['and the rainbow', 'is *on fire*']],
+    'thunderstep': [['you turn into', '*lightning*', 'and *zap*', 'five people'], ["and then you're", 'right back', '*where you started*']],
+    'shockwave': [['you jump up', 'in the *air*'], ['and when you *land*', 'everybody', 'goes *flying*']],
 }
-FILE = {'nuke': 'P1_cheese', 'skeletons': 'P2_skeletons', 'freeze': 'P3_slushie', 'drums': 'P4_drum_solo', 'suitcase': 'P5_suitcase', 'saucer': 'P6_saucer', 'erasedraw': 'P7_erase_yourself', 'clones': 'P8_worse_copies'}
+FILE = {'nuke': 'P1_cheese', 'skeletons': 'P2_skeletons', 'freeze': 'P3_slushie', 'drums': 'P4_drum_solo', 'suitcase': 'P5_suitcase', 'saucer': 'P6_saucer', 'erasedraw': 'P7_erase_yourself', 'clones': 'P8_worse_copies',
+        'messy': 'P9_rainbow_fire', 'thunderstep': 'P10_lightning', 'shockwave': 'P11_big_jump'}
 SFX = {
     'nuke': [('whoosh', 0, .5, .4), ('exp.whistle', 0, .7, .3), ('exp.nuke', 0, 2.1, .8), ('exp.rumble', 0, 2.6, .3)],
     'skeletons': [('whoosh', 0, .4, .4), ('imp.stone', 0, .6, .4)] + [('imp.stab', i, 1.9 + .42 * i, .3) for i in range(8)],
@@ -28,6 +32,9 @@ SFX = {
     'saucer': [('whoosh', 0, .5, .4), ('riser', 4, .7, .2)] + [('exp.shock', 0, 2.1 + .5 * i, .3) for i in range(4)],
     'erasedraw': [('eraser.rub', 0, .3, .8, .6), ('whoosh', 1, .85, .4), ('pencil.write', 0, 1.1, .8, .8)],
     'clones': [('pencil.write', 0, .4, .8, 1.0), ('pop', 0, 1.2, .4), ('pop', 0, 1.4, .4), ('pop', 0, 1.6, .4)],
+    'messy': [('whoosh', 0, .5, .5), ('exp.shock', 0, .5, .3)] + [('whoosh', i % 3, 1.5 + 1.1 * i, .25) for i in range(4)],
+    'thunderstep': [('riser', 4, 1.6, .3)] + [('exp.shock', 0, 2.3 + .24 * i, .4) for i in range(5)] + [('exp.nuke', 0, 3.55, .5)],
+    'shockwave': [('whoosh', 0, 1.5, .5), ('exp.nuke', 0, 2.45, .8), ('exp.shock', 0, 2.45, .5), ('exp.rumble', 0, 2.8, .35)],
 }
 
 if __name__ == '__main__':
