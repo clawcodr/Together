@@ -1,15 +1,15 @@
 # Getting players: the plan from Dec 27
 
 ## What our own numbers say
-Read Dec 26 and 27, all within a day or two of posting.
+Read Dec 27, all within a day or two of posting.
 
 | App | What we got | What it means |
 |---|---|---|
-| Instagram | C1 "based on your comments" 1,815 views and 29 comments. M1 1,738. G3 1,471. G1 608. | Best app for us. With 14 followers, nearly all of that is strangers. |
+| Instagram | C1 "based on your comments" 1,916 views, 42 likes, 35 comments. M1 1,904 and 1 comment. G3 1,901 and 1 comment. G1 689 and 6. | Best app for us. With 17 followers, nearly all of that is strangers. |
 | YouTube | About 860 to 1,090 views per Short | Steady. Every Short gets a chance. |
 | TikTok | 29 to 113 views | Weak so far. Post the same videos, don't make special ones. |
 
-C1 had the most views and by far the most comments. So the main show is: **you comment it, we build it, we show you.**
+The top three have about the same views, but C1 has by far the most likes and comments. So the main show is: **you comment it, we build it, we show you.**
 
 ## Reposting
 Uploading the same file again is the weak way:
@@ -26,16 +26,18 @@ So we repost like this:
 5. **Memes and trends:** copy the idea, film it in our game. Don't re-upload somebody else's video.
 
 ## Each day
-- One new video and one re-cut, a few hours apart. Skip a slot rather than post a weak one.
+- At most one new video and one re-cut, a few hours apart. That is the limit, not the goal: skip a day rather than post a weak one.
 - Answer every comment in the first hour. A good one gets "we're building this" only if we are.
 - Pin: "Comment the next one. Worst idea wins."
 
 ## First week
+The old videos in `SCHEDULE.csv` are out: they were turned down. Only new ones from here.
+
 | Day | New | Re-cut |
 |---|---|---|
 | Sun Dec 27 | fan_made_part1 | |
-| Mon Dec 28 | cheeks | T4 wish for 2027 (dead after New Year) |
-| Tue Dec 29 | W3 you draw, they draw | |
+| Mon Dec 28 | cheeks | |
+| Tue Dec 29 | nothing, unless a new one is really good | |
 | Wed Dec 30 | Part 2: the rat, bass guitar, whip (if they are in the game) | |
 | Thu Dec 31 | The rat's dumbest wisdom (if he is in) | |
 | Fri Jan 1 | Next winning comment | |
