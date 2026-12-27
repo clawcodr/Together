@@ -20,9 +20,13 @@ TEXT = {
     'messy': [['you run *so fast*', 'you leave', 'a *rainbow*'], ['and the rainbow', 'is *on fire*']],
     'thunderstep': [['you turn into', '*lightning*', 'and *zap*', 'five people'], ["and then you're", 'right back', '*where you started*']],
     'shockwave': [['you jump up', 'in the *air*'], ['and when you *land*', 'everybody', 'goes *flying*']],
+    'starfall': [['you *throw a rock*', 'at somebody'], ['but the rock', 'is from *space*']],
+    'eventeye': [['you open', 'a *giant eye*', 'in the sky'], ['and everybody', 'it *looks at*', 'starts *floating*']],
+    'stillworld': [['you put everybody', 'in *slow motion*'], ['except *you*', "you're *fine*"]],
 }
 FILE = {'nuke': 'P1_cheese', 'skeletons': 'P2_skeletons', 'freeze': 'P3_slushie', 'drums': 'P4_drum_solo', 'suitcase': 'P5_suitcase', 'saucer': 'P6_saucer', 'erasedraw': 'P7_erase_yourself', 'clones': 'P8_worse_copies',
-        'messy': 'P9_rainbow_fire', 'thunderstep': 'P10_lightning', 'shockwave': 'P11_big_jump'}
+        'messy': 'P9_rainbow_fire', 'thunderstep': 'P10_lightning', 'shockwave': 'P11_big_jump',
+        'starfall': 'P12_space_rock', 'eventeye': 'P13_eye_in_the_sky', 'stillworld': 'P14_slow_motion'}
 SFX = {
     'nuke': [('whoosh', 0, .5, .4), ('exp.whistle', 0, .7, .3), ('exp.nuke', 0, 2.1, .8), ('exp.rumble', 0, 2.6, .3)],
     'skeletons': [('whoosh', 0, .4, .4), ('imp.stone', 0, .6, .4)] + [('imp.stab', i, 1.9 + .42 * i, .3) for i in range(8)],
@@ -35,6 +39,9 @@ SFX = {
     'messy': [('whoosh', 0, .5, .5), ('exp.shock', 0, .5, .3)] + [('whoosh', i % 3, 1.5 + 1.1 * i, .25) for i in range(4)],
     'thunderstep': [('riser', 4, 1.6, .3)] + [('exp.shock', 0, 2.3 + .24 * i, .4) for i in range(5)] + [('exp.nuke', 0, 3.55, .5)],
     'shockwave': [('whoosh', 0, .5, .5), ('riser', 4, .9, .25), ('exp.nuke', 0, 2.77, .8), ('exp.shock', 0, 2.77, .5), ('exp.rumble', 0, 3.0, .35), ('slidewhistle', 0, 2.95, .25)],
+    'starfall': [('fire.whoosh', 0, .8, .5), ('riser', 4, 1.2, .3), ('exp.whistle', 0, 2.2, .35), ('exp.nuke', 0, 3.55, .9), ('imp.stone_crash', 0, 3.6, .5), ('exp.rumble', 0, 3.9, .4)],
+    'eventeye': [('whoosh', 0, .8, .4), ('riser', 4, 1.0, .35), ('exp.shock', 0, 1.8, .5), ('exp.rumble', 0, 2.1, .45), ('spell.sparkle', 0, 2.8, .3), ('exp.shock', 0, 4.55, .5)],
+    'stillworld': [('whoosh', 0, .9, .4), ('exp.shock', 0, 1.7, .4), ('tick.clock', 0, 1.8, .6, 2.4), ('exp.shock', 0, 4.2, .5)],
 }
 
 if __name__ == '__main__':
