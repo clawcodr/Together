@@ -10,7 +10,7 @@ L = .2
 S = json.loads((HERE / 'voice/cheeks.json').read_text())
 W = lambda i, k: S[i]['words'][k][1] + L
 E = lambda i: S[i]['t1'] + L
-CUTS = [('c_face1', 1.3, 1.85), ('c_card', .3, 3.1), ('c_stupid', 0, 1.9, {'speed': .88}), ('c_hop3', .35, 1.5), ('c_face2', .9, 2.0), ('c_end', .3, 3.75)]
+CUTS = [('c_face1', 1.3, 1.85), ('c_card_n', .3, 3.1), ('c_stupid', 0, 1.9, {'speed': .88}), ('c_hop3', .35, 1.5), ('c_face2', .9, 2.0), ('c_end', .3, 3.75)]
 AT = [sum(c[2] for c in CUTS[:i]) for i in range(len(CUTS) + 1)]
 CAPS = [('the *top comment*', W(0, 0), W(0, 4), ''), ('on our video', W(0, 4), W(0, 7) - .05, 'alt'), ('*bouncy cheeks*', W(0, 7) - .05, W(0, 9), 'low'), ('for *extra jump*', W(0, 9), E(0) + .15, 'low alt'),
         ('so we *added it*', W(1, 0), E(1) + .15, ''), ('you jump *way higher*', W(2, 0), W(2, 4), 'alt'), ('and you land', W(2, 4), W(2, 7), ''), ('on your *face*', W(2, 7), E(2) + .15, 'alt'),
