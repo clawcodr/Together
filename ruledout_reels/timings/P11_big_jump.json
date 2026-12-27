@@ -1,0 +1,45 @@
+{
+ "length": 9.07,
+ "text": [
+  {
+   "text": "you jump up",
+   "from": 0.25,
+   "to": 0.74
+  },
+  {
+   "text": "in the air",
+   "from": 0.74,
+   "to": 1.52
+  },
+  {
+   "text": "and when you land",
+   "from": 1.77,
+   "to": 3.58
+  },
+  {
+   "text": "everybody",
+   "from": 3.58,
+   "to": 3.96
+  },
+  {
+   "text": "goes flying",
+   "from": 3.96,
+   "to": 5.0
+  },
+  {
+   "text": "dumb",
+   "from": 5.45,
+   "to": 5.68
+  },
+  {
+   "text": "or genius?",
+   "from": 5.68,
+   "to": 7.12
+  },
+  {
+   "text": "search up ruledout.online",
+   "from": 7.22,
+   "to": 9.07
+  }
+ ]
+}

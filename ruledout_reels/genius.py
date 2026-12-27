@@ -34,7 +34,7 @@ SFX = {
     'clones': [('pencil.write', 0, .4, .8, 1.0), ('pop', 0, 1.2, .4), ('pop', 0, 1.4, .4), ('pop', 0, 1.6, .4)],
     'messy': [('whoosh', 0, .5, .5), ('exp.shock', 0, .5, .3)] + [('whoosh', i % 3, 1.5 + 1.1 * i, .25) for i in range(4)],
     'thunderstep': [('riser', 4, 1.6, .3)] + [('exp.shock', 0, 2.3 + .24 * i, .4) for i in range(5)] + [('exp.nuke', 0, 3.55, .5)],
-    'shockwave': [('whoosh', 0, 1.5, .5), ('exp.nuke', 0, 2.45, .8), ('exp.shock', 0, 2.45, .5), ('exp.rumble', 0, 2.8, .35)],
+    'shockwave': [('whoosh', 0, .5, .5), ('riser', 4, .9, .25), ('exp.nuke', 0, 2.77, .8), ('exp.shock', 0, 2.77, .5), ('exp.rumble', 0, 3.0, .35), ('slidewhistle', 0, 2.95, .25)],
 }
 
 if __name__ == '__main__':
