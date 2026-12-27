@@ -1,0 +1,16 @@
+/* "Pen on paper" (STYLE.md): blue pen on torn paper strips. Safe area as in captions.css: 220 px top, 420 px bottom, 120 px right. */
+html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hidden}
+.cap{position:absolute;left:40px;right:110px;top:1130px;text-align:center;white-space:nowrap;font:700 100px/1.05 Gaegu;letter-spacing:-1px;color:#1f3f9e}
+.cap span{position:relative;display:inline-block;padding:20px 46px 26px;transform:rotate(-1.6deg);filter:drop-shadow(0 7px 5px rgba(20,24,50,.32))}
+.cap span:before{content:"";position:absolute;inset:0;z-index:-1;background:#fdfcf6 linear-gradient(transparent 0 calc(100% - 3px),#c9d6ee 0) 0 0/100% 58px;filter:url(#torn)}
+.cap.alt span{transform:rotate(1.4deg)}
+.cap b{color:#d2342f;font-weight:700;text-decoration:underline;text-decoration-thickness:9px;text-underline-offset:9px;text-decoration-skip-ink:none}
+.cap i{font-style:normal}
+.cap.top{top:250px}
+.cap.low{top:1290px}
+.cta{position:absolute;left:0;right:0;top:760px;text-align:center;color:#1f3f9e;font-family:Gaegu}
+.cta h1{margin:0 0 6px;font:700 112px/1 Gaegu}
+.cta .bar{display:inline-block;font:700 146px/1 Gaegu;color:#d2342f;border-bottom:11px solid #d2342f;border-radius:6px 40px 10px 30px;padding:0 10px 6px;min-width:880px;min-height:150px}
+.cta .bar>i{display:none}.cta em{font-style:normal}.cta u{display:inline-block;width:8px;height:104px;background:#1f3f9e;margin-left:6px}
+.cta{padding:56px 0 66px;margin:0 50px}.cta:before{content:"";position:absolute;inset:0;z-index:-1;background:#fdfcf6 linear-gradient(transparent 0 calc(100% - 3px),#c9d6ee 0) 0 0/100% 64px;filter:url(#torn) drop-shadow(0 9px 7px rgba(20,24,50,.35));transform:rotate(-1.4deg)}
+.cta h1,.cta .bar{transform:rotate(-1.4deg)}
