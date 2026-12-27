@@ -1,0 +1,68 @@
+{
+ "length": 14.1,
+ "text": [
+  {
+   "text": "the top comment",
+   "from": 0.2,
+   "to": 1.18
+  },
+  {
+   "text": "on our video",
+   "from": 1.18,
+   "to": 2.05
+  },
+  {
+   "text": "bouncy cheeks",
+   "from": 2.05,
+   "to": 3.36
+  },
+  {
+   "text": "for extra jump",
+   "from": 3.36,
+   "to": 4.67
+  },
+  {
+   "text": "so we added it",
+   "from": 5.07,
+   "to": 6.46
+  },
+  {
+   "text": "you jump way higher",
+   "from": 6.96,
+   "to": 8.18
+  },
+  {
+   "text": "and you land",
+   "from": 8.18,
+   "to": 9.08
+  },
+  {
+   "text": "on your face",
+   "from": 9.08,
+   "to": 10.18
+  },
+  {
+   "text": "what should we",
+   "from": 10.63,
+   "to": 10.89
+  },
+  {
+   "text": "add next?",
+   "from": 10.89,
+   "to": 11.69
+  },
+  {
+   "text": "search up ruledout.online",
+   "from": 11.74,
+   "to": 14.1
+  }
+ ],
+ "cuts": [
+  0,
+  1.85,
+  4.95,
+  6.85,
+  8.35,
+  10.35
+ ]
+}

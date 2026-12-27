@@ -54,14 +54,16 @@ SFX = [('meadow.day', 0, 0, .16, 40), ('whoosh', 0, 0, .35), ('imp.splat', 0, .5
 if PART1:
     SFX += [('pencil.write', 0, A[6] + .1, .7, 1.7), ('imp.splat', 0, A[7] + .45, .3), ('imp.splat', 0, A[7] + 1.0, .3), ('meadow.day', 0, A[8], .16, 6), ('imp.splat', 0, A[8] + .4, .4), ('imp.bonk', 0, A[8] + .42, .25)]
 
+# (the torn paper edge, for paper.css)
+SVG = ('</style><svg width="0" height="0" style="position:absolute"><filter id="torn" color-interpolation-filters="sRGB" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" '
+       'baseFrequency=".035 .05" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="17" xChannelSelector="R" yChannelSelector="G"/></filter></svg><style>')
+
 if __name__ == '__main__':
     clean = 'clean' in sys.argv
     last = max([int(a[5:]) for a in sys.argv if a.startswith('upto=')] or [LAST])
     cuts = [c for i in range(last + 1) for c in CUTS[i]]
     end = sum(c[2] for c in cuts)
-    svg = ('</style><svg width="0" height="0" style="position:absolute"><filter id="torn" color-interpolation-filters="sRGB" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" '
-           'baseFrequency=".035 .05" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="17" xChannelSelector="R" yChannelSelector="G"/></filter></svg><style>')
-    compose.CSS = (HERE / 'paper.css').read_text() + svg
+    compose.CSS = (HERE / 'paper.css').read_text() + SVG
     if clean: compose.overlays = lambda reel, total, tmp: []
     reel = {'cuts': cuts, 'voice': (VOICE, LEAD), 'cta_at': T1[LAST] + .1 if last == LAST else end + 9, 'bright': True, 'captions': [c for c in CAPS if c[1] < end], 'sfx': [x for x in SFX if x[2] < end]}
     if len(cuts) and last < LAST:  # (a draft stops the voice too)
