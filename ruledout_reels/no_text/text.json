@@ -1,0 +1,224 @@
+{
+ "G3_common_vs_legendary": {
+  "length": 12.1,
+  "text": [
+   {
+    "text": "common:",
+    "start": 0,
+    "end": 1.488,
+    "note": "hand-drawn look, top"
+   },
+   {
+    "text": "legendary:",
+    "start": 1.488,
+    "end": 3.238,
+    "accent": "legendary:",
+    "note": "lands with the picture change and the hit; pops in over 2 frames"
+   },
+   {
+    "text": "common:",
+    "start": 4.688,
+    "end": 5.488,
+    "note": "hand-drawn look, top"
+   },
+   {
+    "text": "legendary:",
+    "start": 5.488,
+    "end": 6.288,
+    "accent": "legendary:",
+    "note": "lands with the picture change and the hit; pops in over 2 frames"
+   },
+   {
+    "text": "common:",
+    "start": 7.788,
+    "end": 8.288,
+    "note": "hand-drawn look, top"
+   },
+   {
+    "text": "legendary:",
+    "start": 8.288,
+    "end": 8.888,
+    "accent": "legendary:",
+    "note": "lands with the picture change and the hit; pops in over 2 frames"
+   },
+   {
+    "text": "search up\nruledout.online",
+    "start": 10.35,
+    "end": 12.1,
+    "accent": "ruledout.online",
+    "note": "ending; the address types itself out in the first 0.45 s"
+   }
+  ]
+ },
+ "G1_every_part": {
+  "length": 12.2,
+  "text": [
+   {
+    "text": "every single part\nof this gun was\nmodeled",
+    "start": 0,
+    "end": 2.35,
+    "accent": "every single part",
+    "note": "hook, top"
+   },
+   {
+    "text": "and it actually loads",
+    "start": 5.6,
+    "end": 8.1,
+    "accent": "actually loads",
+    "note": "top"
+   },
+   {
+    "text": "for a game about",
+    "start": 8.25,
+    "end": 8.95,
+    "note": "top"
+   },
+   {
+    "text": "for a game about\nstick figures",
+    "start": 8.95,
+    "end": 10.6,
+    "accent": "stick figures",
+    "note": "second line joins the first"
+   },
+   {
+    "text": "search up\nruledout.online",
+    "start": 10.6,
+    "end": 12.2,
+    "accent": "ruledout.online",
+    "note": "ending; the address types itself out in the first 0.45 s"
+   }
+  ]
+ },
+ "G2_rate_the_reloads": {
+  "length": 14.167,
+  "text": [
+   {
+    "text": "which reload\nis the cleanest?",
+    "start": 0,
+    "end": 2.6,
+    "accent": "cleanest?",
+    "note": "hook, above the number"
+   },
+   {
+    "text": "1",
+    "start": 0,
+    "end": 2.6,
+    "accent": "1",
+    "note": "big number, upper left, pops on the cut"
+   },
+   {
+    "text": "Recess AR",
+    "start": 0,
+    "end": 2.6,
+    "note": "gun name under the number"
+   },
+   {
+    "text": "2",
+    "start": 2.6,
+    "end": 4.5,
+    "accent": "2",
+    "note": "big number, upper left, pops on the cut"
+   },
+   {
+    "text": "Report Card Magnum",
+    "start": 2.6,
+    "end": 3.5,
+    "note": "gun name under the number; hidden 3.5 to 4.2 while the hand passes"
+   },
+   {
+    "text": "Report Card Magnum",
+    "start": 4.2,
+    "end": 4.5
+   },
+   {
+    "text": "3",
+    "start": 4.5,
+    "end": 7.0,
+    "accent": "3",
+    "note": "big number, upper left, pops on the cut"
+   },
+   {
+    "text": "Spelling Bee Marksman",
+    "start": 4.5,
+    "end": 7.0,
+    "note": "gun name under the number"
+   },
+   {
+    "text": "4",
+    "start": 7.0,
+    "end": 8.533,
+    "accent": "4",
+    "note": "big number, upper left, pops on the cut"
+   },
+   {
+    "text": "Dust Devil",
+    "start": 7.0,
+    "end": 8.533,
+    "note": "gun name under the number"
+   },
+   {
+    "text": "5",
+    "start": 8.533,
+    "end": 11.2,
+    "accent": "5",
+    "note": "big number, upper left, pops on the cut"
+   },
+   {
+    "text": "Hole Punch LMG",
+    "start": 8.533,
+    "end": 11.2,
+    "note": "gun name under the number"
+   },
+   {
+    "text": "1",
+    "start": 11.2,
+    "end": 11.467,
+    "accent": "1",
+    "note": "recap: huge number, one per shot"
+   },
+   {
+    "text": "2",
+    "start": 11.467,
+    "end": 11.733,
+    "accent": "2",
+    "note": "recap: huge number, one per shot"
+   },
+   {
+    "text": "3",
+    "start": 11.733,
+    "end": 12.0,
+    "accent": "3",
+    "note": "recap: huge number, one per shot"
+   },
+   {
+    "text": "4",
+    "start": 12.0,
+    "end": 12.267,
+    "accent": "4",
+    "note": "recap: huge number, one per shot"
+   },
+   {
+    "text": "5",
+    "start": 12.267,
+    "end": 12.534,
+    "accent": "5",
+    "note": "recap: huge number, one per shot"
+   },
+   {
+    "text": "comment\nthe number",
+    "start": 11.2,
+    "end": 12.533,
+    "accent": "number",
+    "note": "lower middle"
+   },
+   {
+    "text": "search up\nruledout.online",
+    "start": 12.533,
+    "end": 14.167,
+    "accent": "ruledout.online",
+    "note": "ending; the address types itself out in the first 0.45 s"
+   }
+  ]
+ },
+ "notes": "1080x1920, 30 fps. Keep words inside: 220 px from the top, 420 px from the bottom, 120 px from the right."
+}
