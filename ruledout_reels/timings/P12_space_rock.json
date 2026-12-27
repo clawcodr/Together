@@ -1,0 +1,40 @@
+{
+ "length": 8.53,
+ "text": [
+  {
+   "text": "you throw a rock",
+   "from": 0.25,
+   "to": 1.04
+  },
+  {
+   "text": "at somebody",
+   "from": 1.04,
+   "to": 2.24
+  },
+  {
+   "text": "but the rock",
+   "from": 2.49,
+   "to": 2.94
+  },
+  {
+   "text": "is from space",
+   "from": 2.94,
+   "to": 4.47
+  },
+  {
+   "text": "dumb",
+   "from": 4.92,
+   "to": 5.15
+  },
+  {
+   "text": "or genius?",
+   "from": 5.15,
+   "to": 6.58
+  },
+  {
+   "text": "search up ruledout.online",
+   "from": 6.68,
+   "to": 8.53
+  }
+ ]
+}
