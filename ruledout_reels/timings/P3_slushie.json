@@ -1,0 +1,40 @@
+{
+ "length": 8.5,
+ "text": [
+  {
+   "text": "you drink",
+   "from": 0.25,
+   "to": 0.62
+  },
+  {
+   "text": "a slushie",
+   "from": 0.62,
+   "to": 1.79
+  },
+  {
+   "text": "and everybody else",
+   "from": 2.04,
+   "to": 2.75
+  },
+  {
+   "text": "gets the brain freeze",
+   "from": 2.75,
+   "to": 4.44
+  },
+  {
+   "text": "dumb",
+   "from": 4.89,
+   "to": 5.12
+  },
+  {
+   "text": "or genius?",
+   "from": 5.12,
+   "to": 6.56
+  },
+  {
+   "text": "search up ruledout.online",
+   "from": 6.66,
+   "to": 8.5
+  }
+ ]
+}
