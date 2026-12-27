@@ -13,17 +13,18 @@ FALL = lambda t: [('imp.bonk', 0, t, .45), ('paper.rustle', 0, t + .1, .5)]
 KINDS = {
     'sword': ('S1_sword', 'c_sw_%s', 'spent all day making a sword<br>fall out of a <b>galaxy</b>.<br>was it <b>worth it</b> chat?', END,
               [('whoosh', 0, .02, .4), ('riser', 4, .22, .3), ('slidewhistle', 0, .62, .3), ('imp.bonk', 0, 1.67, .5), ('imp.sword_clang', 0, 1.97, .6), ('exp.nuke', 0, 2.02, .8), ('exp.shock', 0, 2.02, .5), ('exp.rumble', 0, 2.27, .35), ('paper.rustle', 0, 3.32, .4)]),
-    'dragon': ('S2_dragon', 'c_b_dragon_%s', 'our <b>dragon</b> looked a bit sad<br>so we fixed it.<br>is it <b>too much</b> chat?', 'come meet him, search up<br><b>ruledout.online</b>',
+    'dragon': ('S2_dragon', 'c_b_dragon_%s', 'our <b>dragon</b> looked a bit sad<br>so we fixed it.<br>is it <b>too much</b> chat?', 'meet him, search up<br><b>ruledout.online</b>',
                [('whoosh', 0, .1, .5), ('riser', 4, .3, .25), ('whistle', 0, .7, .2), ('whoosh', 1, .9, .5), ('exp.nuke', 0, 1.7, .7), ('exp.rumble', 0, 1.9, .4)] + FALL(3.72)),
     'eventeye': ('S3_giant_eye', 'c_b_eventeye_%s', "we wanted a <b>big eye</b><br>in the sky. i think it's<br><b>looking at us</b> chat", 'say hi to it, search up<br><b>ruledout.online</b>',
                  [('whoosh', 0, .05, .4), ('riser', 4, .3, .35), ('exp.shock', 0, 1.1, .5), ('exp.rumble', 0, 1.3, .5), ('exp.rumble', 0, 2.6, .4), ('exp.shock', 0, 4.1, .5)] + FALL(3.9)),
-    'starfall': ('S4_meteor', 'c_b_starfall_%s', 'is this <b>rock</b><br>big enough chat?', 'come get hit by it, search up<br><b>ruledout.online</b>',
+    'starfall': ('S4_meteor', 'c_b_starfall_%s', 'is this <b>rock</b><br>big enough chat?', 'try it, search up<br><b>ruledout.online</b>',
                  [('whoosh', 0, .05, .4), ('exp.whistle', 0, .9, .35), ('slidewhistle', 0, .8, .3), ('imp.bonk', 0, 1.77, .5), ('imp.bonk', 1, 2.27, .3), ('exp.nuke', 0, 2.6, .9), ('imp.stone_crash', 0, 2.65, .6), ('exp.rumble', 0, 2.8, .4)]),
     'eclipse': ('S5_eclipse', 'c_b_eclipse_%s', 'does the <b>eclipse</b> need<br>more effects or is this<br><b>enough</b> chat?', 'come see it, search up<br><b>ruledout.online</b>',
                 [('whoosh', 0, .05, .4), ('riser', 4, .3, .3), ('exp.rumble', 0, .8, .4), ('exp.rumble', 0, 2.4, .5), ('exp.nuke', 0, 4.75, .8)] + FALL(3.9)),
 }
 KIND = next((a for a in sys.argv[1:] if a in KINDS), 'sword')
 NAME, FILM, SAY, THEN, SOUNDS = KINDS[KIND]
+ONE, TWO = {'dragon': (4.75, 4.4), 'eventeye': (5.2, 4.95), 'starfall': (5.0, 4.75)}.get(KIND, (ONE, TWO))  # (no waiting about once it is over)
 TOTAL, TURN = ONE + TWO, ONE + .35
 Y1, Y2, H = 344, 972, 608
 CSS = """
