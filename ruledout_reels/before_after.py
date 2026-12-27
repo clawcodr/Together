@@ -1,5 +1,5 @@
 """Before and after, one over the other (the "was it worth it chat?" format). The "before" is a joke: the same thing made of paper, on a string.
-   python3 before_after.py sword|dragon|eventeye|starfall|eclipse [clean]     needs CLIPS (a before and an after film, 1080x608) and GAME"""
+   python3 before_after.py sword|dragon|eventeye|starfall|eclipse|nuke|saucer|nightops [clean]     needs CLIPS (a before and an after film, 1080x608) and GAME"""
 import json, subprocess, sys
 import compose
 from pathlib import Path
@@ -21,10 +21,16 @@ KINDS = {
                  [('whoosh', 0, .05, .4), ('exp.whistle', 0, .9, .35), ('slidewhistle', 0, .8, .3), ('imp.bonk', 0, 1.77, .5), ('imp.bonk', 1, 2.27, .3), ('exp.nuke', 0, 2.6, .9), ('imp.stone_crash', 0, 2.65, .6), ('exp.rumble', 0, 2.8, .4)]),
     'eclipse': ('S5_eclipse', 'c_b_eclipse_%s', 'does the <b>eclipse</b> need<br>more effects or is this<br><b>enough</b> chat?', 'come see it, search up<br><b>ruledout.online</b>',
                 [('whoosh', 0, .05, .4), ('riser', 4, .3, .3), ('exp.rumble', 0, .8, .4), ('exp.rumble', 0, 2.4, .5), ('exp.nuke', 0, 4.75, .8)] + FALL(3.9)),
+    'nuke': ('S6_big_cheese', 'c_b_nuke_%s', 'we made the <b>cheese</b> bigger.<br>is it <b>too much</b><br>cheese chat?', 'come smell it, search up<br><b>ruledout.online</b>',
+             [('whoosh', 0, .05, .4), ('exp.whistle', 0, .5, .35), ('exp.nuke', 0, 1.5, .9), ('exp.rumble', 0, 1.8, .5), ('imp.bonk', 0, 3.29, .5), ('paper.rustle', 0, 3.4, .4), ('fart', 0, 3.9, .3)]),
+    'saucer': ('S7_aliens', 'c_b_saucer_%s', 'our <b>aliens</b> looked cheap<br>so we got better ones.<br>are they <b>scary</b> now chat?', 'come meet them, search up<br><b>ruledout.online</b>',
+               [('whoosh', 0, .05, .4), ('riser', 4, .3, .25)] + [('elec.zap', i % 2, 1.2 + .45 * i, .35) for i in range(6)] + [('exp.shock', 0, 2.0, .4)] + FALL(3.6)),
+    'nightops': ('S8_night_vision', 'c_b_nightops_%s', 'we made <b>night vision</b>.<br>which one is<br><b>better</b> chat?', 'come look, search up<br><b>ruledout.online</b>',
+                 [('click.switch', 0, .4, .6), ('whirr', 0, .45, .3), ('paper.rustle', 0, .45, .6)] + [('gun.m4', i % 2, 1.97 + .13 * i, .3) for i in range(16)] + [('paper.rustle', 0, 4.27, .5)]),
 }
 KIND = next((a for a in sys.argv[1:] if a in KINDS), 'sword')
 NAME, FILM, SAY, THEN, SOUNDS = KINDS[KIND]
-ONE, TWO = {'dragon': (4.75, 4.4), 'eventeye': (5.2, 4.95), 'starfall': (5.0, 4.75)}.get(KIND, (ONE, TWO))  # (no waiting about once it is over)
+ONE, TWO = {'dragon': (4.75, 4.4), 'eventeye': (5.2, 4.95), 'starfall': (5.0, 4.75), 'nuke': (4.9, 4.75), 'saucer': (4.75, 4.4), 'nightops': (5.2, 4.95)}.get(KIND, (ONE, TWO))  # (no waiting about once it is over)
 TOTAL, TURN = ONE + TWO, ONE + .35
 Y1, Y2, H = 344, 972, 608
 CSS = """

@@ -36,7 +36,7 @@ So we repost like this:
 |---|---|---|
 | You comment it, we build it | `fan_made.mp4`, `cheeks.mp4` | `fan_made.py`, `cheeks.py` |
 | Dumb, or genius? (one ability, ten seconds) | `P1` to `P8` | `genius.py` |
-| Before and after, "was it worth it chat?" | `S1` to `S5` | `before_after.py` |
+| Before and after, "was it worth it chat?" | `S1` to `S8` | `before_after.py` |
 | How does it work? | `M1_paper.mp4` | `how_it_works_paper.py` |
 
 The old videos in `SCHEDULE.csv` are out: they were turned down.
