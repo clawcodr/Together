@@ -19,3 +19,6 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
 .cap.tag span:before{background-size:100% 44px}.cap.tag b{text-decoration:none}
 .cap.tag.under{top:1428px}
 .cta p{margin:0;font:700 62px/1.15 Gaegu;transform:rotate(-1.4deg)}.cta p b{color:#d2342f}.cta p.was{margin-bottom:26px}.cta p.shop{margin-top:30px}
+/* A real comment, word for word, pinned over the shot (name in red, then what they wrote). */
+.cap.note{top:240px;left:60px;right:150px;white-space:normal;text-align:left;font-size:70px;line-height:1.02;letter-spacing:0}
+.cap.note span{display:block;padding:30px 48px 36px;transform:rotate(-1.2deg)}.cap.note b{display:block;font-size:54px;text-decoration:none;margin-bottom:8px}
